@@ -130,17 +130,6 @@ class MainActivity : Activity() {
             setPadding(dp(12),0,dp(12),0); setBackgroundColor(Color.BLACK); setOnClickListener { showHistory() }
         }
         top.addView(historyButton, LinearLayout.LayoutParams(0,dp(46),1f))
-        val modeToggle = Button(this).apply {
-            text = if (scientificMode) "←" else "→"
-            textSize = 27f; isAllCaps = false; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); setPadding(0,0,0,0)
-            minWidth = 0; minHeight = 0; elevation = 0f
-            background = outlinedBlackBackground()
-            contentDescription = if (scientificMode) "Return to basic keypad" else "Open scientific keypad"
-            isClickable = true; isFocusable = true
-            setOnClickListener { toggleScientificMode() }
-        }
-        top.addView(modeToggle, LinearLayout.LayoutParams(dp(52),dp(46)))
         val menu = TextView(this).apply {
             text = "☰"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             setPadding(dp(12),0,dp(16),0); setBackgroundColor(Color.BLACK); contentDescription = "Settings"
@@ -174,7 +163,7 @@ class MainActivity : Activity() {
             listOf("Ans","sin⁻¹","cos⁻¹","tan⁻¹","1/x"),
             listOf("round","d/dx","∫","∫ₐᵇ","xⁿ")
         ) else listOf(
-            listOf("AC","DEL","%"),
+            listOf("AC","DEL","%","→"),
             listOf("7","8","9","÷"),
             listOf("4","5","6","×"),
             listOf("1","2","3","−"),
