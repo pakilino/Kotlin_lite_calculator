@@ -167,11 +167,12 @@ class MainActivity : Activity() {
         root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
         val rows = if (scientificMode) listOf(
-            listOf("sin","cos","tan","asin","acos","atan"),
-            listOf("sinh","cosh","tanh","asinh","acosh","atanh"),
-            listOf("ln","log","log₂","exp","10ˣ","eˣ"),
-            listOf("√","∛","⁴√","x²","x³","1/x"),
-            listOf("|x|","x!","floor","ceil","π","e")
+            listOf("2nd","HYP","sin","cos","tan"),
+            listOf("log","ln","x²","√x","nCr"),
+            listOf("x^y","n!","EXP",",","<"),
+            listOf("π","e","mod","abs","logₐ"),
+            listOf("Ans","sin⁻¹","cos⁻¹","tan⁻¹","1/x"),
+            listOf("round","d/dx","∫","∫ₐᵇ","xⁿ")
         ) else listOf(
             listOf("AC","DEL","%"),
             listOf("7","8","9","÷"),
