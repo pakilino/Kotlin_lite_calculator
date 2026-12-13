@@ -117,6 +117,7 @@ class MainActivity : Activity() {
     }
 
     private fun calculate() {
+        if (startNewNumber) return
         val second = current.toDoubleOrNull() ?: return
         val op = operation ?: return
         try {
