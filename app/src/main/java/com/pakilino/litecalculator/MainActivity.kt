@@ -77,6 +77,8 @@ class MainActivity : Activity() {
     private var scientificMode = false
     private var secondFunctions = false
     private var hyperbolicFunctions = false
+    private var secondButton: Button? = null
+    private var hypButton: Button? = null
     private var lastAnswer = "0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,7 +185,10 @@ class MainActivity : Activity() {
                     text = key; textSize = buttonFontSize.toFloat(); isAllCaps = false; setTextColor(Color.WHITE)
                     if (key.isEmpty()) { visibility = View.INVISIBLE; isEnabled = false }
                     setPadding(0,0,0,0); minWidth = 0; minHeight = 0; elevation = 0f
-                    background = outlinedBlackBackground(); setOnClickListener { press(key) }
+                    background = outlinedBlackBackground()
+                    if (key == "2nd") { secondButton=this; refreshToggleButton(this,secondFunctions) }
+                    if (key == "HYP") { hypButton=this; refreshToggleButton(this,hyperbolicFunctions) }
+                    setOnClickListener { press(key) }
                     if (key in listOf("2","3","4","5","6","7","8","9")) setOnLongClickListener {
                         if (longPressZeros) insertZeros(key.toInt()); true
                     }
@@ -404,8 +409,8 @@ class MainActivity : Activity() {
             "→","←" -> { toggleScientificMode(); return }
             "BASE" -> { showBaseConversion(); return }
             "B+","B−","B×","B÷" -> { showBaseArithmetic(key); return }
-            "2nd" -> { secondFunctions = !secondFunctions; afterInput(); return }
-            "HYP" -> { hyperbolicFunctions = !hyperbolicFunctions; afterInput(); return }
+            "2nd" -> { secondFunctions = !secondFunctions; updateScientificToggleColours(); afterInput(); return }
+            "HYP" -> { hyperbolicFunctions = !hyperbolicFunctions; updateScientificToggleColours(); afterInput(); return }
             "nCr" -> { showCombinationDialog(); return }
             "logₐ" -> { showLogBaseDialog(); return }
             "x^y","xⁿ","mod" -> { showScientificBinaryDialog(key); return }
@@ -447,7 +452,19 @@ class MainActivity : Activity() {
                     "x²" -> if (secondFunctions) "x³" else "x²"
                     else -> key
                 }
+                if (key in listOf("sin","cos","tan","sin⁻¹","cos⁻¹","tan⁻¹","asin","acos","atan","sinh","cosh","tanh","asinh","acosh","atanh")) {
+                    beginFresh()
+                    expressionText += function + "("
+                    current = "0"
+                    startNewNumber = true
+                    equalsConfirmed = false
+                    secondFunctions = false
+                    updateScientificToggleColours()
+                    afterInput()
+                    return
+                }
                 secondFunctions = false
+                updateScientificToggleColours()
                 applyScientific(function); afterInput(); return
             }
             "+","−","×","÷","x^y","xⁿ","mod" -> {
@@ -466,6 +483,19 @@ class MainActivity : Activity() {
     }
 
     private fun beginFresh() { if (equalsConfirmed) clear() }
+    private fun refreshToggleButton(button: Button, active: Boolean) {
+        button.setBackgroundColor(if(active) Color.RED else Color.BLACK)
+        button.setTextColor(Color.WHITE)
+    }
+    private fun updateScientificToggleColours() {
+        secondButton?.let { refreshToggleButton(it,secondFunctions) }
+        hypButton?.let { refreshToggleButton(it,hyperbolicFunctions) }
+    }
+    private fun completeOpenBrackets(source:String):String {
+        var depth=0
+        source.forEach { if(it=='(') depth++ else if(it==')' && depth>0) depth-- }
+        return source + ")".repeat(depth)
+    }
     private fun afterInput() {
         if (vibrationEnabled) try {
             val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -500,10 +530,11 @@ class MainActivity : Activity() {
         return current.toDoubleOrNull()?.let { evaluate(stored,it,operation!!)?.let { n -> format(n) } }
     }
     private fun confirmResult() {
-        if (expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") || expressionText.contains("^") || expressionText.contains("mod")) {
+        if (expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") || expressionText.contains("^") || expressionText.contains("mod") || expressionText.any { it.isLetter() }) {
             try {
-                val result = ArithmeticParser(expressionText).parse()
-                val saved = expressionText.trim()
+                val completed = completeOpenBrackets(expressionText.trim())
+                val result = ArithmeticParser(completed).parse()
+                val saved = completed
                 current = format(result)
                 lastAnswer = current
                 stored = result
@@ -647,6 +678,10 @@ class MainActivity : Activity() {
                 position++
                 val result=when(name) {
                     "sin" -> sin(Math.toRadians(arg)); "cos" -> cos(Math.toRadians(arg)); "tan" -> tan(Math.toRadians(arg))
+                    "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
+                    "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
+                    "asinh" -> ln(arg + sqrt(arg*arg+1.0)); "acosh" -> if(arg<1) throw ArithmeticException() else ln(arg+sqrt(arg*arg-1.0))
+                    "atanh" -> if(arg<=-1 || arg>=1) throw ArithmeticException() else 0.5*ln((1+arg)/(1-arg))
                     "sqrt" -> sqrt(arg); "ln" -> ln(arg); "log" -> log10(arg); "abs" -> kotlin.math.abs(arg)
                     "exp" -> kotlin.math.exp(arg); "floor" -> floor(arg); "ceil" -> ceil(arg)
                     else -> throw IllegalArgumentException("Unknown function")
