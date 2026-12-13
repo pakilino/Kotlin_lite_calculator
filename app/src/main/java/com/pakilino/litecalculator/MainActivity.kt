@@ -116,6 +116,12 @@ class MainActivity : Activity() {
             .putBoolean("scientificMode", scientificMode).apply()
     }
 
+    private fun toggleScientificMode() {
+        scientificMode = !scientificMode
+        saveSettings()
+        buildCalculator()
+    }
+
     private fun buildCalculator() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.BLACK) }
@@ -124,14 +130,17 @@ class MainActivity : Activity() {
             setPadding(dp(12),0,dp(12),0); setBackgroundColor(Color.BLACK); setOnClickListener { showHistory() }
         }
         top.addView(historyButton, LinearLayout.LayoutParams(0,dp(46),1f))
-        val modeToggle = TextView(this).apply {
+        val modeToggle = Button(this).apply {
             text = if (scientificMode) "←" else "→"
-            textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            setPadding(dp(8),0,dp(8),0); setBackgroundColor(Color.BLACK)
-            contentDescription = if (scientificMode) "Basic keypad" else "Scientific keypad"
-            setOnClickListener { scientificMode = !scientificMode; saveSettings(); buildCalculator() }
+            textSize = 27f; isAllCaps = false; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(0,0,0,0)
+            minWidth = 0; minHeight = 0; elevation = 0f
+            background = outlinedBlackBackground()
+            contentDescription = if (scientificMode) "Return to basic keypad" else "Open scientific keypad"
+            isClickable = true; isFocusable = true
+            setOnClickListener { toggleScientificMode() }
         }
-        top.addView(modeToggle, LinearLayout.LayoutParams(dp(48),dp(46)))
+        top.addView(modeToggle, LinearLayout.LayoutParams(dp(52),dp(46)))
         val menu = TextView(this).apply {
             text = "☰"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             setPadding(dp(12),0,dp(16),0); setBackgroundColor(Color.BLACK); contentDescription = "Settings"
@@ -164,7 +173,7 @@ class MainActivity : Activity() {
             listOf("√","∛","⁴√","x²","x³","1/x"),
             listOf("|x|","x!","floor","ceil","π","e")
         ) else listOf(
-            listOf("AC","DEL","%","→"),
+            listOf("AC","DEL","%"),
             listOf("7","8","9","÷"),
             listOf("4","5","6","×"),
             listOf("1","2","3","−"),
@@ -203,6 +212,7 @@ class MainActivity : Activity() {
     private fun press(key: String) {
         if (error && key != "AC") clear()
         when (key) {
+            "→","←" -> { toggleScientificMode(); return }
             "AC" -> clear()
             "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
             "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
