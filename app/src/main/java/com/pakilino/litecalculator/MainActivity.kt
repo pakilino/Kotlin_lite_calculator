@@ -505,6 +505,7 @@ class MainActivity : Activity() {
                 val result = ArithmeticParser(expressionText).parse()
                 val saved = expressionText.trim()
                 current = format(result)
+                lastAnswer = current
                 stored = result
                 operation = null
                 startNewNumber = true
@@ -527,7 +528,7 @@ class MainActivity : Activity() {
         val result=evaluate(stored,second,op)
         if (result==null) { current="Error"; error=true; return }
         val saved=expressionText.trim()
-        current=format(result); stored=result; operation=null; startNewNumber=true
+        current=format(result); lastAnswer=current; stored=result; operation=null; startNewNumber=true
         expressionText=saved+" ="
         if (!equalsConfirmed) addHistory(saved,current)
         equalsConfirmed=true
@@ -681,14 +682,24 @@ class MainActivity : Activity() {
         expression.textSize=displayFontSize.toFloat()
         expression.post {
             val available=(expression.height-expression.paddingTop-expression.paddingBottom).coerceAtLeast(1)
+            val width=(expression.width-expression.paddingLeft-expression.paddingRight).coerceAtLeast(1)
             var size=displayFontSize.toFloat()
+            val paint=android.text.TextPaint(expression.paint)
+            var measured=0
+            do {
+                paint.textSize=size
+                measured=android.text.StaticLayout(expression.text,paint,width,android.text.Layout.Alignment.ALIGN_NORMAL,1f,0f,false).height
+                if(measured>available && size>12f) size-=1f else break
+            } while(size>12f)
             expression.textSize=size
-            var measured=expression.layout?.height ?: 0
-            while(measured>available && size>12f) { size-=1f; expression.textSize=size; measured=expression.layout?.height ?: 0 }
         }
         val answer=preview() ?: current
         val shown=if(answer=="Error") answer else formatForDisplay(answer)
         display.text=if(answer=="Error") answer else fitAnswerToScientific(shown,answer)
+        display.post {
+            val latest=preview() ?: current
+            display.text=if(latest=="Error") latest else fitAnswerToScientific(formatForDisplay(latest),latest)
+        }
         historyButton.text="HISTORY ("+history.size+")"
     }
     private fun fitAnswerToScientific(shown:String,raw:String):String {
@@ -696,7 +707,7 @@ class MainActivity : Activity() {
         if(display.paint.measureText(shown)<=available) return shown
         val number=raw.replace(",","").toBigDecimalOrNull() ?: return shown
         if(number.compareTo(java.math.BigDecimal.ZERO)==0) return "0"
-        return number.stripTrailingZeros().toString().replace("E"," × 10^")
+        return number.stripTrailingZeros().toString().replace("E+"," × 10^").replace("E-"," × 10^-")
     }
     private fun formatExpression(v:String):String = if (!thousandsSeparators) v else Regex("-?\\d+(?:\\.\\d*)?").replace(v) { groupNumber(it.value) }
     private fun formatForDisplay(v:String)=if (thousandsSeparators) groupNumber(v) else v
