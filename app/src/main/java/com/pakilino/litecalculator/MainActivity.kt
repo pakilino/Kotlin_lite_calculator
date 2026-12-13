@@ -37,11 +37,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
             View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
@@ -70,7 +66,7 @@ class MainActivity : Activity() {
 
         val displayArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(0, dp(4), 0, 0)
             setBackgroundColor(Color.BLACK)
         }
 
@@ -145,7 +141,9 @@ class MainActivity : Activity() {
         }
         root.addView(keypad, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 5.8f
-        ))
+        ).apply {
+            topMargin = -dp(2)
+        })
         setContentView(root)
         refresh()
     }
