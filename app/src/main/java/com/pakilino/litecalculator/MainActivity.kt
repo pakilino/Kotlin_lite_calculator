@@ -196,6 +196,82 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun showCombinationDialog() {
+        val fields=baseDialogFields(listOf("n (total items)","r (items selected)"),listOf("5","2"))
+        AlertDialog.Builder(this).setTitle("Combination (nCr)").setView(fields.first)
+            .setPositiveButton("CALCULATE") { _,_ ->
+                try {
+                    val n=fields.second[0].text.toString().toInt()
+                    val r=fields.second[1].text.toString().toInt()
+                    require(n>=0 && r>=0 && r<=n && n<=10000)
+                    val k=minOf(r,n-r)
+                    var result=BigInteger.ONE
+                    for(i in 1..k) result=result.multiply(BigInteger.valueOf((n-k+i).toLong())).divide(BigInteger.valueOf(i.toLong()))
+                    expressionText="$n nCr $r"
+                    current=result.toString()
+                    startNewNumber=true; equalsConfirmed=true; afterInput()
+                } catch (_:Exception) { showBaseError() }
+            }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+
+    private fun showLogBaseDialog() {
+        val fields=baseDialogFields(listOf("Number","Logarithm base"),listOf(current,"2"))
+        AlertDialog.Builder(this).setTitle("Logarithm with a chosen base").setView(fields.first)
+            .setPositiveButton("CALCULATE") { _,_ ->
+                try {
+                    val value=fields.second[0].text.toString().toDouble()
+                    val base=fields.second[1].text.toString().toDouble()
+                    require(value>0 && base>0 && base!=1.0)
+                    val result=ln(value)/ln(base)
+                    expressionText="log base $base of $value"
+                    current=format(result); startNewNumber=true; equalsConfirmed=true; afterInput()
+                } catch (_:Exception) { showBaseError() }
+            }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+
+    private fun showCalculusDialog(integral:Boolean) {
+        val labels=if(integral) listOf("Function in x (e.g. x^2)","Lower limit","Upper limit")
+            else listOf("Function in x (e.g. x^2)","Evaluate at x")
+        val defaults=if(integral) listOf("x^2","0","1") else listOf("x^2","2")
+        val fields=baseDialogFields(labels,defaults)
+        AlertDialog.Builder(this).setTitle(if(integral) "Numerical integration" else "Numerical derivative")
+            .setMessage("Use x, +, −, ×, ÷, powers and parentheses.")
+            .setView(fields.first)
+            .setPositiveButton("CALCULATE") { _,_ ->
+                try {
+                    val function=fields.second[0].text.toString().trim()
+                    require(function.isNotEmpty())
+                    val result:Double
+                    if(integral) {
+                        val a=fields.second[1].text.toString().toDouble()
+                        val b=fields.second[2].text.toString().toDouble()
+                        require(a.isFinite() && b.isFinite())
+                        val intervals=1000
+                        val h=(b-a)/intervals
+                        var sum=ArithmeticParser(function,a).parse()+ArithmeticParser(function,b).parse()
+                        for(i in 1 until intervals) {
+                            val y=ArithmeticParser(function,a+i*h).parse()
+                            sum+=(if(i%2==0) 2.0 else 4.0)*y
+                        }
+                        result=sum*h/3.0
+                        expressionText="∫[$a,$b] $function dx"
+                    } else {
+                        val x=fields.second[1].text.toString().toDouble()
+                        val h=maxOf(1e-5, kotlin.math.abs(x)*1e-5)
+                        val left=ArithmeticParser(function,x-h).parse()
+                        val right=ArithmeticParser(function,x+h).parse()
+                        result=(right-left)/(2*h)
+                        expressionText="d/dx($function) at x=$x"
+                    }
+                    current=format(result); startNewNumber=true; equalsConfirmed=true; afterInput()
+                } catch (_:Exception) {
+                    AlertDialog.Builder(this).setTitle("Calculation error")
+                        .setMessage("Check the function and input values. The function must be valid over the selected interval.")
+                        .setPositiveButton("OK",null).show().also { styleDialog(it) }
+                }
+            }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+
     private fun showBaseConversion() {
         val fields = baseDialogFields(listOf("Number to convert", "From base (2–36)", "To base (2–36)"), listOf("1010", "2", "10"))
         AlertDialog.Builder(this).setTitle("Base conversion")
@@ -473,7 +549,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private class ArithmeticParser(source: String) {
+    private class ArithmeticParser(source: String, private val xValue: Double = 0.0) {
         private val input=source.replace(",","").replace(" ","").replace("=","").replace("−","-").replace("×","*").replace("÷","/")
         private var position=0
         private data class Value(val number:Double,val percent:Boolean=false)
@@ -523,6 +599,27 @@ class MainActivity : Activity() {
                 position++; val v=expression()
                 if(position>=input.length || input[position]!=')') throw IllegalArgumentException("Missing )")
                 position++; return postfix(v)
+            }
+            if(input[position]=='x' || input[position]=='X') { position++; return postfix(Value(xValue)) }
+            if(input[position].isLetter()) {
+                val start=position
+                while(position<input.length && input[position].isLetter()) position++
+                val name=input.substring(start,position).lowercase(Locale.ROOT)
+                if(name=="pi") return postfix(Value(Math.PI))
+                if(name=="e") return postfix(Value(Math.E))
+                if(position>=input.length || input[position]!='(') throw IllegalArgumentException("Function needs parentheses")
+                position++
+                val arg=expression().number
+                if(position>=input.length || input[position]!=')') throw IllegalArgumentException("Missing )")
+                position++
+                val result=when(name) {
+                    "sin" -> sin(Math.toRadians(arg)); "cos" -> cos(Math.toRadians(arg)); "tan" -> tan(Math.toRadians(arg))
+                    "sqrt" -> sqrt(arg); "ln" -> ln(arg); "log" -> log10(arg); "abs" -> kotlin.math.abs(arg)
+                    "exp" -> kotlin.math.exp(arg); "floor" -> floor(arg); "ceil" -> ceil(arg)
+                    else -> throw IllegalArgumentException("Unknown function")
+                }
+                if(!result.isFinite()) throw ArithmeticException()
+                return postfix(Value(result))
             }
             val start=position
             while(position<input.length && (input[position].isDigit() || input[position]=='.')) position++
