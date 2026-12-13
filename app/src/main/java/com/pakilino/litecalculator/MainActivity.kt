@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             listOf("","","","","→"),
             listOf("2nd","HYP","sin","cos","tan"),
             listOf("log","ln","x²","√x","nCr"),
-            listOf("x^y","n!","EXP",",","<"),
+            listOf("x^y","n!","EXP",","),
             listOf("π","e","mod","abs","logₐ"),
             listOf("Ans","sin⁻¹","cos⁻¹","tan⁻¹","1/x"),
             listOf("round","d/dx","∫","∫ₐᵇ","xⁿ"),
