@@ -1,13 +1,19 @@
 package com.pakilino.litecalculator
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.util.TypedValue
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.sqrt
@@ -15,12 +21,19 @@ import kotlin.math.sqrt
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
+    private lateinit var historyButton: TextView
+
     private var current = "0"
     private var stored = 0.0
     private var operation: String? = null
     private var startNewNumber = true
     private var error = false
     private var expressionText = ""
+
+    private data class HistoryEntry(val expression: String, val result: String, val time: Long)
+    private val history = mutableListOf<HistoryEntry>()
+    private val historyFile: File by lazy { File(filesDir, "calculation_history.json") }
+    private val maxHistoryEntries = 5000
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,8 +44,9 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        window.statusBarColor = Color.rgb(250, 250, 250)
-        window.navigationBarColor = Color.rgb(250, 250, 250)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        loadHistory()
         buildCalculator()
     }
 
@@ -40,34 +54,52 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.rgb(250, 250, 250))
+            setBackgroundColor(Color.BLACK)
         }
+
+        historyButton = TextView(this).apply {
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), 0, dp(16), 0)
+            setBackgroundColor(Color.BLACK)
+            setOnClickListener { showHistory() }
+        }
+        root.addView(historyButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+        ))
 
         val displayArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setBackgroundColor(Color.BLACK)
         }
 
         expression = TextView(this).apply {
             text = ""
-            textSize = 20f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
+            setAutoSizeTextTypeUniformWithConfiguration(
+                12, 40, 1, TypedValue.COMPLEX_UNIT_SP
+            )
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setTextColor(Color.rgb(110, 110, 110))
+            setTextColor(Color.WHITE)
             maxLines = 2
+            includeFontPadding = false
         }
-        expression.setBackgroundColor(Color.rgb(10, 10, 10))
+        expression.setBackgroundColor(Color.BLACK)
         displayArea.addView(expression, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f
         ))
 
         display = TextView(this).apply {
             text = "0"
-            textSize = 46f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setTextColor(Color.rgb(25, 25, 25))
+            setTextColor(Color.WHITE)
             maxLines = 1
+            includeFontPadding = false
         }
-        display.setBackgroundColor(Color.rgb(38, 40, 45))
+        display.setBackgroundColor(Color.BLACK)
         displayArea.addView(display, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -85,31 +117,34 @@ class MainActivity : Activity() {
 
         val keypad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(4), dp(10), dp(8))
+            setPadding(0, 0, 0, 0)
+            setBackgroundColor(Color.BLACK)
         }
         rows.forEach { row ->
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, 0, 0)
+                setBackgroundColor(Color.BLACK)
             }
             row.forEach { label ->
                 val button = Button(this).apply {
                     text = label
-                    textSize = 18f
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
                     isAllCaps = false
-                    setTextColor(if (label in listOf("AC", "DEL", "%", "√", "÷", "×", "−", "+", "="))
-                        Color.rgb(35, 75, 125) else Color.rgb(25, 25, 25))
+                    setTextColor(Color.WHITE)
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minHeight = 0
+                    elevation = 0f
+                    background = GradientDrawable().apply {
+                        setColor(Color.BLACK)
+                        cornerRadius = 0f
+                    }
                     setOnClickListener { press(label) }
                 }
-                val buttonParams = LinearLayout.LayoutParams(
+                rowLayout.addView(button, LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
-                ).apply {
-                    setMargins(dp(2), dp(2), dp(2), dp(2))
-                }
-                rowLayout.addView(button, buttonParams)
+                ))
             }
             keypad.addView(rowLayout, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -119,6 +154,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 5.8f
         ))
         setContentView(root)
+        refresh()
     }
 
     private fun press(key: String) {
@@ -134,20 +170,24 @@ class MainActivity : Activity() {
                 expressionText += key
             }
             "%" -> {
+                val before = expressionText
                 unary { it / 100.0 }
-                expressionText += key
+                expressionText = "$before%"
+                if (!error) addHistory(expressionText, current)
             }
             "√" -> {
+                val before = expressionText
                 unary { if (it < 0) throw ArithmeticException() else sqrt(it) }
-                expressionText = "√($expressionText)"
+                expressionText = "√($before)"
+                if (!error) addHistory(expressionText, current)
             }
             "+", "−", "×", "÷" -> {
                 chooseOperation(key)
                 expressionText += " $key "
             }
             "=" -> {
+                calculate(saveToHistory = true)
                 expressionText += " ="
-                calculate()
             }
             else -> {
                 digit(key)
@@ -177,10 +217,11 @@ class MainActivity : Activity() {
         startNewNumber = true
     }
 
-    private fun calculate() {
+    private fun calculate(saveToHistory: Boolean = false) {
         if (startNewNumber) return
         val second = current.toDoubleOrNull() ?: return
         val op = operation ?: return
+        val historyExpression = expressionText.trim()
         try {
             val result = when (op) {
                 "+" -> stored + second
@@ -193,6 +234,7 @@ class MainActivity : Activity() {
             stored = result
             operation = null
             startNewNumber = true
+            if (saveToHistory) addHistory(historyExpression, current)
         } catch (_: Exception) {
             current = "Error"
             error = true
@@ -227,9 +269,79 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        expression.text = expressionText
-        display.text = current
-        display.textSize = if (current.length > 12) 30f else 46f
+        expression.text = formatExpression(expressionText)
+        display.text = if (current == "Error") current else groupNumber(current)
+        historyButton.text = "HISTORY (${history.size})"
+    }
+
+    private fun formatExpression(value: String): String {
+        val numberPattern = Regex("-?\\d+(?:\\.\\d*)?")
+        return numberPattern.replace(value) { match -> groupNumber(match.value) }
+    }
+
+    private fun groupNumber(value: String): String {
+        if (value.isEmpty() || value == "Error") return value
+        val negative = value.startsWith("-")
+        val unsigned = if (negative) value.substring(1) else value
+        val parts = unsigned.split(".", limit = 2)
+        val groupedInteger = parts[0].reversed().chunked(3).joinToString(",").reversed()
+        val decimalPart = if (parts.size > 1) ".${parts[1]}" else ""
+        return (if (negative) "-" else "") + groupedInteger + decimalPart
+    }
+
+    private fun addHistory(expressionValue: String, resultValue: String) {
+        val cleanExpression = expressionValue.trim().ifEmpty { "Calculation" }
+        history.add(HistoryEntry(cleanExpression, resultValue, System.currentTimeMillis()))
+        while (history.size > maxHistoryEntries) history.removeAt(0)
+        saveHistory()
+    }
+
+    private fun loadHistory() {
+        try {
+            if (!historyFile.exists()) return
+            val array = JSONArray(historyFile.readText())
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                history.add(
+                    HistoryEntry(
+                        item.optString("expression"),
+                        item.optString("result"),
+                        item.optLong("time")
+                    )
+                )
+            }
+            while (history.size > maxHistoryEntries) history.removeAt(0)
+        } catch (_: Exception) {
+            history.clear()
+        }
+    }
+
+    private fun saveHistory() {
+        try {
+            val array = JSONArray()
+            history.forEach { entry ->
+                array.put(JSONObject().apply {
+                    put("expression", entry.expression)
+                    put("result", entry.result)
+                    put("time", entry.time)
+                })
+            }
+            historyFile.writeText(array.toString())
+        } catch (_: Exception) {
+            // Keep the calculator usable if local history storage is unavailable.
+        }
+    }
+
+    private fun showHistory() {
+        val entries = history.asReversed().map { entry ->
+            "${formatExpression(entry.expression)} = ${groupNumber(entry.result)}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Calculation History (${history.size})")
+            .setItems(entries, null)
+            .setNegativeButton("CLOSE", null)
+            .show()
     }
 
     private fun format(number: Double): String {
