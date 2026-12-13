@@ -41,7 +41,6 @@ import kotlin.math.log10
 import kotlin.math.asin
 import kotlin.math.acos
 import kotlin.math.atan
-import kotlin.math.cbrt
 import kotlin.math.floor
 import kotlin.math.ceil
 
@@ -282,7 +281,7 @@ class MainActivity : Activity() {
             val value = current.toDoubleOrNull() ?: return
             val result = when (key) {
                 "√" -> if (value < 0.0) throw ArithmeticException() else sqrt(value)
-                "∛" -> cbrt(value)
+                "∛" -> Math.cbrt(value)
                 "⁴√" -> if (value < 0.0) throw ArithmeticException() else sqrt(sqrt(value))
                 "sin" -> sin(Math.toRadians(value))
                 "cos" -> cos(Math.toRadians(value))
