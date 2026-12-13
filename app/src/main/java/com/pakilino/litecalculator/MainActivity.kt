@@ -82,7 +82,7 @@ class MainActivity : Activity() {
             maxLines = 2
             includeFontPadding = false
         }
-        expression.setBackgroundColor(Color.BLACK)
+        expression.background = outlinedBlackBackground()
         displayArea.addView(expression, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f
         ))
@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             maxLines = 1
             includeFontPadding = false
         }
-        display.setBackgroundColor(Color.BLACK)
+        display.background = outlinedBlackBackground()
         displayArea.addView(display, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -132,10 +132,7 @@ class MainActivity : Activity() {
                     minWidth = 0
                     minHeight = 0
                     elevation = 0f
-                    background = GradientDrawable().apply {
-                        setColor(Color.BLACK)
-                        cornerRadius = 0f
-                    }
+                    background = outlinedBlackBackground()
                     setOnClickListener { press(label) }
                 }
                 rowLayout.addView(button, LinearLayout.LayoutParams(
@@ -354,6 +351,13 @@ class MainActivity : Activity() {
         return BigDecimal(number.toString()).round(MathContext(12))
             .stripTrailingZeros().toPlainString()
     }
+
+    private fun outlinedBlackBackground(): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.BLACK)
+            cornerRadius = 0f
+            setStroke(dp(1), Color.WHITE)
+        }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
