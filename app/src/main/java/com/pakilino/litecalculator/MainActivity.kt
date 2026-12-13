@@ -2,361 +2,409 @@ package com.pakilino.litecalculator
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
 import java.math.MathContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.sqrt
 
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
     private lateinit var historyButton: TextView
-
+    private lateinit var prefs: android.content.SharedPreferences
     private var current = "0"
     private var stored = 0.0
     private var operation: String? = null
     private var startNewNumber = true
     private var error = false
     private var expressionText = ""
+    private var equalsConfirmed = false
 
-    private data class HistoryEntry(val expression: String, val result: String, val time: Long)
+    private data class HistoryEntry(val expression: String, val result: String, val time: Long, var note: String = "")
     private val history = mutableListOf<HistoryEntry>()
     private val historyFile: File by lazy { File(filesDir, "calculation_history.json") }
     private val maxHistoryEntries = 5000
 
+    private var autoCalculate = true
+    private var thousandsSeparators = true
+    private var longPressZeros = true
+    private var showDateTime = true
+    private var vibrationEnabled = false
+    private var soundEnabled = false
+    private var boundaryLevel = 2
+    private var buttonFontSize = 25
+    private var displayFontSize = 40
+    private var requireEqualsConfirmation = true
+    private var copyPasteEnabled = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        prefs = getSharedPreferences("calculator_settings", MODE_PRIVATE)
+        loadSettings()
         loadHistory()
         buildCalculator()
     }
 
+    private fun loadSettings() {
+        autoCalculate = prefs.getBoolean("autoCalculate", true)
+        thousandsSeparators = prefs.getBoolean("thousandsSeparators", true)
+        longPressZeros = prefs.getBoolean("longPressZeros", true)
+        showDateTime = prefs.getBoolean("showDateTime", true)
+        vibrationEnabled = prefs.getBoolean("vibrationEnabled", false)
+        soundEnabled = prefs.getBoolean("soundEnabled", false)
+        boundaryLevel = prefs.getInt("boundaryLevel", 2).coerceIn(1, 3)
+        buttonFontSize = prefs.getInt("buttonFontSize", 25).coerceIn(18, 36)
+        displayFontSize = prefs.getInt("displayFontSize", 40).coerceIn(28, 52)
+        requireEqualsConfirmation = prefs.getBoolean("requireEqualsConfirmation", true)
+        copyPasteEnabled = prefs.getBoolean("copyPasteEnabled", true)
+    }
+
+    private fun saveSettings() {
+        prefs.edit().putBoolean("autoCalculate", autoCalculate)
+            .putBoolean("thousandsSeparators", thousandsSeparators)
+            .putBoolean("longPressZeros", longPressZeros)
+            .putBoolean("showDateTime", showDateTime)
+            .putBoolean("vibrationEnabled", vibrationEnabled)
+            .putBoolean("soundEnabled", soundEnabled)
+            .putInt("boundaryLevel", boundaryLevel)
+            .putInt("buttonFontSize", buttonFontSize)
+            .putInt("displayFontSize", displayFontSize)
+            .putBoolean("requireEqualsConfirmation", requireEqualsConfirmation)
+            .putBoolean("copyPasteEnabled", copyPasteEnabled).apply()
+    }
+
     private fun buildCalculator() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
-        }
-
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.BLACK) }
         historyButton = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), 0, dp(16), 0)
-            setBackgroundColor(Color.BLACK)
-            setOnClickListener { showHistory() }
+            textSize = 16f; gravity = Gravity.CENTER_VERTICAL or Gravity.START; setTextColor(Color.WHITE)
+            setPadding(dp(12),0,dp(12),0); setBackgroundColor(Color.BLACK); setOnClickListener { showHistory() }
         }
-        root.addView(historyButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
-        ))
-
-        val displayArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, 0)
-            setBackgroundColor(Color.BLACK)
+        top.addView(historyButton, LinearLayout.LayoutParams(0,dp(46),1f))
+        val menu = TextView(this).apply {
+            text = "☰"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setPadding(dp(12),0,dp(16),0); setBackgroundColor(Color.BLACK); contentDescription = "Settings"
+            setOnClickListener { showSettings() }
         }
+        top.addView(menu, LinearLayout.LayoutParams(dp(58),dp(46)))
+        root.addView(top)
 
+        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,dp(4),0,0); setBackgroundColor(Color.BLACK) }
         expression = TextView(this).apply {
-            text = ""
-            textSize = 40f
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setTextColor(Color.WHITE)
-            maxLines = 2
-            includeFontPadding = false
+            text = ""; textSize = displayFontSize.toFloat(); gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(Color.WHITE); maxLines = 2; includeFontPadding = false; setPadding(dp(10),dp(4),dp(10),dp(4))
+            if (copyPasteEnabled) { setTextIsSelectable(true); setOnLongClickListener { showDisplayClipboardMenu(this,true); true } }
+            background = outlinedBlackBackground()
         }
-        expression.background = outlinedBlackBackground()
-        displayArea.addView(expression, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f
-        ))
-
+        area.addView(expression, LinearLayout.LayoutParams(-1,0,3f))
         display = TextView(this).apply {
-            text = "0"
-            textSize = 40f
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setTextColor(Color.WHITE)
-            maxLines = 1
-            includeFontPadding = false
+            text = "0"; textSize = displayFontSize.toFloat(); gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(Color.WHITE); maxLines = 1; includeFontPadding = false; setPadding(dp(10),dp(4),dp(10),dp(4))
+            if (copyPasteEnabled) { setTextIsSelectable(true); setOnLongClickListener { showDisplayClipboardMenu(this,false); true } }
+            background = outlinedBlackBackground()
         }
-        display.background = outlinedBlackBackground()
-        displayArea.addView(display, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        root.addView(displayArea, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 4.2f
-        ))
+        area.addView(display, LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
-        val rows = listOf(
-            listOf("AC", "DEL", "%", "√"),
-            listOf("7", "8", "9", "÷"),
-            listOf("4", "5", "6", "×"),
-            listOf("1", "2", "3", "−"),
-            listOf("0", ".", "=", "+")
-        )
-
-        val keypad = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
-        }
+        val rows = listOf(listOf("AC","DEL","%","√"),listOf("7","8","9","÷"),listOf("4","5","6","×"),listOf("1","2","3","−"),listOf("0",".","=","+"))
+        val keypad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
         rows.forEach { row ->
-            val rowLayout = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 0, 0, 0)
-                setBackgroundColor(Color.BLACK)
-            }
-            row.forEach { label ->
-                val button = Button(this).apply {
-                    text = label
-                    textSize = 25f
-                    isAllCaps = false
-                    setTextColor(Color.WHITE)
-                    setPadding(0, 0, 0, 0)
-                    minWidth = 0
-                    minHeight = 0
-                    elevation = 0f
-                    background = outlinedBlackBackground()
-                    setOnClickListener { press(label) }
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
+            row.forEach { key ->
+                val b = Button(this).apply {
+                    text = key; textSize = buttonFontSize.toFloat(); isAllCaps = false; setTextColor(Color.WHITE)
+                    setPadding(0,0,0,0); minWidth = 0; minHeight = 0; elevation = 0f
+                    background = outlinedBlackBackground(); setOnClickListener { press(key) }
+                    if (key in listOf("2","3","4","5","6","7","8","9")) setOnLongClickListener {
+                        if (longPressZeros) insertZeros(key.toInt()-1); true
+                    }
                 }
-                rowLayout.addView(button, LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
-                ))
+                line.addView(b, LinearLayout.LayoutParams(0,-1,1f))
             }
-            keypad.addView(rowLayout, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
+            keypad.addView(line, LinearLayout.LayoutParams(-1,0,1f))
         }
-        root.addView(keypad, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 5.8f
-        ).apply {
-            topMargin = -dp(2)
-        })
+        root.addView(keypad, LinearLayout.LayoutParams(-1,0,5.8f).apply { topMargin = -dp(2) })
         setContentView(root)
         refresh()
+    }
+
+    private fun insertZeros(count: Int) {
+        beginFresh()
+        val zeros = "0".repeat(count)
+        current = if (startNewNumber || current == "0") zeros else current + zeros
+        startNewNumber = false
+        expressionText += zeros
+        afterInput()
     }
 
     private fun press(key: String) {
         if (error && key != "AC") clear()
         when (key) {
             "AC" -> clear()
-            "DEL" -> {
-                delete()
-                if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1)
-            }
-            "." -> {
-                decimal()
-                expressionText += key
-            }
-            "%" -> {
-                val before = expressionText
-                unary { it / 100.0 }
-                expressionText = "$before%"
-                if (!error) addHistory(expressionText, current)
-            }
-            "√" -> {
-                val before = expressionText
-                unary { if (it < 0) throw ArithmeticException() else sqrt(it) }
-                expressionText = "√($before)"
-                if (!error) addHistory(expressionText, current)
-            }
-            "+", "−", "×", "÷" -> {
+            "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
+            "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
+            "%" -> { val before = expressionText; unary { it/100.0 }; expressionText = before + "%"; if (!error) addHistory(expressionText,current); equalsConfirmed = true }
+            "√" -> { val before = expressionText; unary { if (it < 0) throw ArithmeticException() else sqrt(it) }; expressionText = "√(" + before + ")"; if (!error) addHistory(expressionText,current); equalsConfirmed = true }
+            "+","−","×","÷" -> {
+                if (equalsConfirmed) equalsConfirmed = false
                 chooseOperation(key)
-                expressionText += " $key "
+                if (expressionText.isNotEmpty() && operation == key) expressionText = expressionText.trimEnd() + " " + key + " "
             }
-            "=" -> {
-                calculate(saveToHistory = true)
-                expressionText += " ="
-            }
-            else -> {
-                digit(key)
-                expressionText += key
-            }
+            "=" -> confirmResult()
+            else -> { beginFresh(); digit(key); expressionText += key }
         }
+        afterInput()
+    }
+
+    private fun beginFresh() { if (equalsConfirmed) clear() }
+    private fun afterInput() {
+        if (vibrationEnabled) try {
+            val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(18,VibrationEffect.DEFAULT_AMPLITUDE))
+            else { @Suppress("DEPRECATION") v.vibrate(18) }
+        } catch (_: Exception) {}
+        if (soundEnabled) try {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_SYSTEM,35)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,35); tone.release()
+        } catch (_: Exception) {}
         refresh()
     }
-
-    private fun digit(value: String) {
-        current = if (startNewNumber || current == "0") value else current + value
-        startNewNumber = false
-    }
-
-    private fun decimal() {
-        if (startNewNumber) {
-            current = "0."
-            startNewNumber = false
-        } else if (!current.contains(".")) current += "."
-    }
-
-    private fun chooseOperation(symbol: String) {
+    private fun digit(v: String) { current = if (startNewNumber || current == "0") v else current+v; startNewNumber = false }
+    private fun decimal() { if (startNewNumber) { current="0."; startNewNumber=false } else if (!current.contains(".")) current += "." }
+    private fun chooseOperation(op: String) {
         val value = current.toDoubleOrNull() ?: return
-        if (operation != null && !startNewNumber) calculate()
-        stored = current.toDoubleOrNull() ?: value
-        operation = symbol
-        startNewNumber = true
+        if (operation != null && !startNewNumber) {
+            val result = evaluate(stored,value,operation!!) ?: return
+            stored=result; current=format(result)
+        } else stored=value
+        operation=op; startNewNumber=true
     }
-
-    private fun calculate(saveToHistory: Boolean = false) {
-        if (startNewNumber) return
-        val second = current.toDoubleOrNull() ?: return
-        val op = operation ?: return
-        val historyExpression = expressionText.trim()
-        try {
-            val result = when (op) {
-                "+" -> stored + second
-                "−" -> stored - second
-                "×" -> stored * second
-                "÷" -> if (second == 0.0) throw ArithmeticException() else stored / second
-                else -> second
-            }
-            current = format(result)
-            stored = result
-            operation = null
-            startNewNumber = true
-            if (saveToHistory) addHistory(historyExpression, current)
-        } catch (_: Exception) {
-            current = "Error"
-            error = true
+    private fun evaluate(a: Double,b: Double,op: String): Double? = try {
+        val n = when(op) { "+" -> a+b; "−" -> a-b; "×" -> a*b; "÷" -> if (b==0.0) throw ArithmeticException() else a/b; else -> b }
+        if (n.isFinite()) n else null
+    } catch (_: Exception) { null }
+    private fun preview(): String? {
+        if (!autoCalculate || operation == null || startNewNumber) return null
+        return current.toDoubleOrNull()?.let { evaluate(stored,it,operation!!)?.let { n -> format(n) } }
+    }
+    private fun confirmResult() {
+        val op=operation
+        if (op==null) {
+            if (expressionText.isNotBlank() && !equalsConfirmed) { addHistory(expressionText,current); expressionText += " ="; equalsConfirmed=true }
+            return
         }
+        val second=current.toDoubleOrNull() ?: return
+        val result=evaluate(stored,second,op)
+        if (result==null) { current="Error"; error=true; return }
+        val saved=expressionText.trim()
+        current=format(result); stored=result; operation=null; startNewNumber=true
+        expressionText=saved+" ="
+        if (!equalsConfirmed) addHistory(saved,current)
+        equalsConfirmed=true
     }
-
-    private fun unary(action: (Double) -> Double) {
-        try {
-            val value = current.toDoubleOrNull() ?: return
-            current = format(action(value))
-            startNewNumber = true
-        } catch (_: Exception) {
-            current = "Error"
-            error = true
-        }
+    private fun unary(action:(Double)->Double) {
+        try { current=format(action(current.toDoubleOrNull() ?: return)); startNewNumber=true }
+        catch (_: Exception) { current="Error"; error=true }
     }
-
     private fun delete() {
         if (startNewNumber) return
-        current = if (current.length <= 1 || (current.length == 2 && current.startsWith("-")))
-            "0" else current.dropLast(1)
-        if (current.endsWith(".")) current = current.dropLast(1)
+        current=if (current.length<=1 || (current.length==2 && current.startsWith("-"))) "0" else current.dropLast(1)
+        if (current.endsWith(".")) current=current.dropLast(1)
     }
-
-    private fun clear() {
-        current = "0"
-        stored = 0.0
-        operation = null
-        startNewNumber = true
-        error = false
-        expressionText = ""
-    }
+    private fun clear() { current="0"; stored=0.0; operation=null; startNewNumber=true; error=false; expressionText=""; equalsConfirmed=false }
 
     private fun refresh() {
-        expression.text = formatExpression(expressionText)
-        expression.textSize = 40f
+        expression.text=formatExpression(expressionText)
+        expression.textSize=displayFontSize.toFloat()
         expression.post {
-            val availableWidth = (expression.width - expression.paddingLeft - expression.paddingRight).coerceAtLeast(1)
-            val allowedTextWidth = availableWidth * 2f
-            val measuredWidth = expression.paint.measureText(expression.text.toString())
-            if (measuredWidth > allowedTextWidth) {
-                expression.textSize = (40f * allowedTextWidth / measuredWidth).coerceAtLeast(12f)
-            }
+            val w=(expression.width-expression.paddingLeft-expression.paddingRight).coerceAtLeast(1)
+            val allowed=w*2f; val measured=expression.paint.measureText(expression.text.toString())
+            if (measured>allowed) expression.textSize=(displayFontSize*allowed/measured).coerceAtLeast(12f)
         }
-        display.text = if (current == "Error") current else groupNumber(current)
-        historyButton.text = "HISTORY (${history.size})"
+        val answer=preview() ?: current
+        display.text=if (answer=="Error") answer else formatForDisplay(answer)
+        historyButton.text="HISTORY ("+history.size+")"
     }
-
-    private fun formatExpression(value: String): String {
-        val numberPattern = Regex("-?\\d+(?:\\.\\d*)?")
-        return numberPattern.replace(value) { match -> groupNumber(match.value) }
+    private fun formatExpression(v:String):String = if (!thousandsSeparators) v else Regex("-?\\d+(?:\\.\\d*)?").replace(v) { groupNumber(it.value) }
+    private fun formatForDisplay(v:String)=if (thousandsSeparators) groupNumber(v) else v
+    private fun groupNumber(v:String):String {
+        if (v.isEmpty() || v=="Error") return v
+        val neg=v.startsWith("-"); val u=if(neg) v.substring(1) else v; val p=u.split(".",limit=2)
+        val integer=p[0].reversed().chunked(3).joinToString(",").reversed()
+        return (if(neg) "-" else "")+integer+(if(p.size>1) "."+p[1] else "")
     }
-
-    private fun groupNumber(value: String): String {
-        if (value.isEmpty() || value == "Error") return value
-        val negative = value.startsWith("-")
-        val unsigned = if (negative) value.substring(1) else value
-        val parts = unsigned.split(".", limit = 2)
-        val groupedInteger = parts[0].reversed().chunked(3).joinToString(",").reversed()
-        val decimalPart = if (parts.size > 1) ".${parts[1]}" else ""
-        return (if (negative) "-" else "") + groupedInteger + decimalPart
-    }
-
-    private fun addHistory(expressionValue: String, resultValue: String) {
-        val cleanExpression = expressionValue.trim().ifEmpty { "Calculation" }
-        history.add(HistoryEntry(cleanExpression, resultValue, System.currentTimeMillis()))
-        while (history.size > maxHistoryEntries) history.removeAt(0)
+    private fun addHistory(e:String,r:String) {
+        history.add(HistoryEntry(e.trim().ifEmpty { "Calculation" },r,System.currentTimeMillis()))
+        while(history.size>maxHistoryEntries) history.removeAt(0)
         saveHistory()
     }
-
     private fun loadHistory() {
         try {
-            if (!historyFile.exists()) return
-            val array = JSONArray(historyFile.readText())
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                history.add(
-                    HistoryEntry(
-                        item.optString("expression"),
-                        item.optString("result"),
-                        item.optLong("time")
-                    )
-                )
+            if(!historyFile.exists()) return
+            val a=JSONArray(historyFile.readText())
+            for(i in 0 until a.length()) { val x=a.optJSONObject(i) ?: continue
+                history.add(HistoryEntry(x.optString("expression"),x.optString("result"),x.optLong("time"),x.optString("note")))
             }
-            while (history.size > maxHistoryEntries) history.removeAt(0)
-        } catch (_: Exception) {
-            history.clear()
-        }
+            while(history.size>maxHistoryEntries) history.removeAt(0)
+        } catch (_:Exception) { history.clear() }
     }
-
     private fun saveHistory() {
         try {
-            val array = JSONArray()
-            history.forEach { entry ->
-                array.put(JSONObject().apply {
-                    put("expression", entry.expression)
-                    put("result", entry.result)
-                    put("time", entry.time)
-                })
-            }
-            historyFile.writeText(array.toString())
-        } catch (_: Exception) {
-            // Keep the calculator usable if local history storage is unavailable.
-        }
+            val a=JSONArray()
+            history.forEach { e -> a.put(JSONObject().apply { put("expression",e.expression); put("result",e.result); put("time",e.time); put("note",e.note) }) }
+            historyFile.writeText(a.toString())
+        } catch (_:Exception) {}
     }
 
     private fun showHistory() {
-        val entries = history.asReversed().map { entry ->
-            "${formatExpression(entry.expression)} = ${groupNumber(entry.result)}"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("Calculation History (${history.size})")
-            .setItems(entries, null)
-            .setNegativeButton("CLOSE", null)
-            .show()
-    }
-
-    private fun format(number: Double): String {
-        if (!number.isFinite()) throw ArithmeticException()
-        return BigDecimal(number.toString()).round(MathContext(12))
-            .stripTrailingZeros().toPlainString()
-    }
-
-    private fun outlinedBlackBackground(): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(Color.BLACK)
-            cornerRadius = 0f
-            setStroke(dp(2), Color.rgb(82, 82, 82))
+        val list=ListView(this).apply {
+            setBackgroundColor(Color.BLACK); divider=android.graphics.drawable.ColorDrawable(Color.rgb(65,65,65)); dividerHeight=dp(1)
+            adapter=object:ArrayAdapter<HistoryEntry>(this@MainActivity,android.R.layout.simple_list_item_2,android.R.id.text1,history.asReversed()) {
+                override fun getView(position:Int,convertView:View?,parent:ViewGroup):View {
+                    val row=super.getView(position,convertView,parent); val e=getItem(position)!!
+                    val t1=row.findViewById<TextView>(android.R.id.text1); val t2=row.findViewById<TextView>(android.R.id.text2)
+                    t1.setTextColor(Color.WHITE); t2.setTextColor(Color.LTGRAY)
+                    t1.text=formatExpression(e.expression)+" = "+formatForDisplay(e.result)
+                    val date=SimpleDateFormat("yyyy-MM-dd  HH:mm:ss",Locale.getDefault()).format(Date(e.time))
+                    t2.text=(if(showDateTime) date else "")+(if(e.note.isNotBlank()) "   •   "+e.note else "")
+                    row.setBackgroundColor(Color.BLACK); return row
+                }
+            }
+            setOnItemClickListener { _,_,pos,_ -> showHistoryActions(history[history.lastIndex-pos]) }
+            setOnItemLongClickListener { _,_,pos,_ -> showHistoryActions(history[history.lastIndex-pos]); true }
         }
+        val d=AlertDialog.Builder(this).setTitle("Calculation History ("+history.size+"/5000)").setView(list).setNegativeButton("CLOSE",null).create()
+        d.show(); styleDialog(d)
+    }
+    private fun showHistoryActions(e:HistoryEntry) {
+        AlertDialog.Builder(this).setTitle("History options")
+            .setItems(arrayOf("Take expression","Take result","Copy","Share","Note","Delete")) { _,which ->
+                when(which) {
+                    0 -> { expressionText=e.expression; current=e.result; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
+                    1 -> { expressionText=""; current=e.result; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
+                    2 -> showCopyOptions(e)
+                    3 -> { val i=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,e.expression+" = "+e.result) }; startActivity(Intent.createChooser(i,"Share calculation")) }
+                    4 -> editNote(e)
+                    5 -> { history.remove(e); saveHistory(); refresh(); showHistory() }
+                }
+            }.show().also { styleDialog(it) }
+    }
+    private fun showCopyOptions(e:HistoryEntry) {
+        AlertDialog.Builder(this).setTitle("Copy").setItems(arrayOf("Full","Expression only","Result only")) { _,which ->
+            copy(if(which==0) e.expression+" = "+e.result else if(which==1) e.expression else e.result)
+        }.show().also { styleDialog(it) }
+    }
+    private fun editNote(e:HistoryEntry) {
+        val input=EditText(this).apply { setText(e.note); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); hint="Write a note"; background=outlinedBlackBackground() }
+        AlertDialog.Builder(this).setTitle("History note").setView(input)
+            .setPositiveButton("SAVE") { _,_ -> e.note=input.text.toString(); saveHistory() }
+            .setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+    private fun showDisplayClipboardMenu(view:TextView,isExpression:Boolean) {
+        if(!copyPasteEnabled) return
+        AlertDialog.Builder(this).setItems(arrayOf("Copy","Paste")) { _,which ->
+            if(which==0) copy(view.text.toString()) else {
+                val cb=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val value=cb.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: return@setItems
+                if(isExpression) { expressionText=value; value.trim().replace(",","").toDoubleOrNull()?.let { current=format(it); operation=null; startNewNumber=true; equalsConfirmed=true } }
+                else current=value.trim().replace(",","").toDoubleOrNull()?.let { format(it) } ?: value
+                refresh()
+            }
+        }.show().also { styleDialog(it) }
+    }
+    private fun copy(v:String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Calculator",v))
+    }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun showSettings() {
+        val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)); setBackgroundColor(Color.BLACK) }
+        val scroll=ScrollView(this).apply { addView(body) }
+        heading(body,"CALCULATION")
+        settingSwitch(body,"Automatic calculation",autoCalculate) { autoCalculate=it; saveSettings(); refresh() }
+        settingSwitch(body,"Thousands separators",thousandsSeparators) { thousandsSeparators=it; saveSettings(); refresh() }
+        settingSwitch(body,"Long-press zero shortcuts",longPressZeros) { longPressZeros=it; saveSettings() }
+        settingSwitch(body,"Require = to confirm result",requireEqualsConfirmation) { requireEqualsConfirmation=it; saveSettings() }
+        heading(body,"DISPLAY")
+        settingSwitch(body,"Copy and paste",copyPasteEnabled) { copyPasteEnabled=it; saveSettings(); buildCalculator() }
+        settingValue(body,"Boundary visibility",boundaryLevel.toString()+" / 3") { picker("Boundary visibility",boundaryLevel,1,3) { boundaryLevel=it; saveSettings(); buildCalculator() } }
+        settingValue(body,"Button text size",buttonFontSize.toString()+" sp") { picker("Button text size",buttonFontSize,18,36) { buttonFontSize=it; saveSettings(); buildCalculator() } }
+        settingValue(body,"Display text size",displayFontSize.toString()+" sp") { picker("Display text size",displayFontSize,28,52) { displayFontSize=it; saveSettings(); buildCalculator() } }
+        heading(body,"HISTORY")
+        settingSwitch(body,"Show date and time",showDateTime) { showDateTime=it; saveSettings() }
+        settingValue(body,"Maximum history entries","5,000 (fixed)") {}
+        settingValue(body,"Clear all history","Delete saved calculations") {
+            AlertDialog.Builder(this).setTitle("Clear all history?").setMessage("This permanently deletes all saved calculations and notes.")
+                .setPositiveButton("CLEAR") { _,_ -> history.clear(); saveHistory(); refresh() }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+        }
+        heading(body,"INTERACTION")
+        settingSwitch(body,"Button vibration",vibrationEnabled) { vibrationEnabled=it; saveSettings() }
+        settingSwitch(body,"Button sound",soundEnabled) { soundEnabled=it; saveSettings() }
+        val d=AlertDialog.Builder(this).setTitle("Settings").setView(scroll).setNegativeButton("CLOSE",null).create()
+        d.show(); styleDialog(d)
+    }
+    private fun heading(parent:LinearLayout,title:String) {
+        parent.addView(TextView(this).apply { text=title; textSize=12f; setTextColor(Color.rgb(150,150,150)); setPadding(0,dp(18),0,dp(6)) })
+    }
+    private fun settingSwitch(parent:LinearLayout,title:String,checked:Boolean,changed:(Boolean)->Unit) {
+        parent.addView(Switch(this).apply { text=title; textSize=15f; setTextColor(Color.WHITE); isChecked=checked; setPadding(0,dp(5),0,dp(5)); setOnCheckedChangeListener { _,v -> changed(v) } },
+            LinearLayout.LayoutParams(-1,dp(48)))
+    }
+    private fun settingValue(parent:LinearLayout,title:String,value:String,click:()->Unit) {
+        val row=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_VERTICAL; setPadding(0,dp(7),0,dp(7)); setOnClickListener { click() } }
+        row.addView(TextView(this).apply { text=title; textSize=15f; setTextColor(Color.WHITE) })
+        row.addView(TextView(this).apply { text=value; textSize=12f; setTextColor(Color.LTGRAY) })
+        parent.addView(row,LinearLayout.LayoutParams(-1,dp(52)))
+    }
+    private fun picker(title:String,value:Int,min:Int,max:Int,done:(Int)->Unit) {
+        val seek=SeekBar(this).apply { this.max=max-min; progress=value-min }
+        val box=LinearLayout(this).apply { setPadding(dp(22),dp(12),dp(22),dp(8)); addView(seek) }
+        AlertDialog.Builder(this).setTitle(title).setView(box).setPositiveButton("SAVE") { _,_ -> done(min+seek.progress) }
+            .setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+    private fun styleDialog(d:AlertDialog) {
+        d.window?.setBackgroundDrawableResource(android.R.color.black)
+        d.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.WHITE)
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.WHITE)
+        d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(Color.WHITE)
+    }
+
+    private fun format(n:Double):String {
+        if(!n.isFinite()) throw ArithmeticException()
+        return BigDecimal(n.toString()).round(MathContext(12)).stripTrailingZeros().toPlainString()
+    }
+    private fun outlinedBlackBackground():GradientDrawable=GradientDrawable().apply {
+        setColor(Color.BLACK)
+        val shade=when(boundaryLevel) { 1 -> 58; 2 -> 82; else -> 112 }
+        setStroke(dp(boundaryLevel),Color.rgb(shade,shade,shade))
+    }
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 }
