@@ -193,6 +193,98 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun showBaseConversion() {
+        val fields = baseDialogFields(listOf("Number to convert", "From base (2–36)", "To base (2–36)"), listOf("1010", "2", "10"))
+        AlertDialog.Builder(this).setTitle("Base conversion")
+            .setView(fields.first)
+            .setPositiveButton("CONVERT") { _, _ ->
+                try {
+                    val number = fields.second[0].text.toString().trim().replace("_", "")
+                    val from = fields.second[1].text.toString().toInt()
+                    val to = fields.second[2].text.toString().toInt()
+                    require(from in 2..36 && to in 2..36)
+                    val value = BigInteger(number, from)
+                    val answer = value.toString(to).uppercase(Locale.ROOT)
+                    expressionText = "$number (base $from) → (base $to)"
+                    current = answer
+                    startNewNumber = true
+                    equalsConfirmed = true
+                    afterInput()
+                } catch (_: Exception) {
+                    showBaseError()
+                }
+            }.setNegativeButton("CANCEL", null).show().also { styleDialog(it) }
+    }
+
+    private fun showBaseArithmetic(operationKey: String) {
+        val fields = baseDialogFields(
+            listOf("First number", "First base (2–36)", "Second number", "Second base (2–36)", "Answer base (2–36)"),
+            listOf("1010", "2", "A", "16", "10")
+        )
+        val symbol = when (operationKey) { "B+" -> "+"; "B−" -> "−"; "B×" -> "×"; else -> "÷" }
+        AlertDialog.Builder(this).setTitle("Base arithmetic: $symbol")
+            .setView(fields.first)
+            .setPositiveButton("CALCULATE") { _, _ ->
+                try {
+                    val aText = fields.second[0].text.toString().trim()
+                    val aBase = fields.second[1].text.toString().toInt()
+                    val bText = fields.second[2].text.toString().trim()
+                    val bBase = fields.second[3].text.toString().toInt()
+                    val outBase = fields.second[4].text.toString().toInt()
+                    require(aBase in 2..36 && bBase in 2..36 && outBase in 2..36)
+                    val a = BigInteger(aText, aBase)
+                    val b = BigInteger(bText, bBase)
+                    val result = when (operationKey) {
+                        "B+" -> a.add(b)
+                        "B−" -> a.subtract(b)
+                        "B×" -> a.multiply(b)
+                        else -> {
+                            require(b != BigInteger.ZERO)
+                            val qr = a.divideAndRemainder(b)
+                            require(qr[1] == BigInteger.ZERO) { "Use an exact whole-number division." }
+                            qr[0]
+                        }
+                    }
+                    val answer = result.toString(outBase).uppercase(Locale.ROOT)
+                    expressionText = "$aText (base $aBase) $symbol $bText (base $bBase)"
+                    current = answer
+                    startNewNumber = true
+                    equalsConfirmed = true
+                    afterInput()
+                } catch (_: Exception) {
+                    showBaseError()
+                }
+            }.setNegativeButton("CANCEL", null).show().also { styleDialog(it) }
+    }
+
+    private fun baseDialogFields(labels: List<String>, defaults: List<String>): Pair<LinearLayout, List<EditText>> {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setBackgroundColor(Color.BLACK)
+        }
+        val inputs = labels.mapIndexed { index, label ->
+            val field = EditText(this).apply {
+                hint = label
+                setText(defaults[index])
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.LTGRAY)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                background = outlinedBlackBackground()
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+            body.addView(field, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+            field
+        }
+        return body to inputs
+    }
+
+    private fun showBaseError() {
+        AlertDialog.Builder(this).setTitle("Invalid base calculation")
+            .setMessage("Use valid whole numbers and bases from 2 to 36. Division must produce a whole-number result.")
+            .setPositiveButton("OK", null).show().also { styleDialog(it) }
+    }
+
     private fun insertZeros(count: Int) {
         beginFresh()
         val zeros = "0".repeat(count)
