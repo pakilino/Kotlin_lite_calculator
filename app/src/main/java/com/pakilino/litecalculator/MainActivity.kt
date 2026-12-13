@@ -45,7 +45,7 @@ class MainActivity : Activity() {
 
         val displayArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
 
         expression = TextView(this).apply {
@@ -55,8 +55,9 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(110, 110, 110))
             maxLines = 2
         }
+        expression.setBackgroundColor(Color.rgb(10, 10, 10))
         displayArea.addView(expression, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f
         ))
 
         display = TextView(this).apply {
@@ -66,11 +67,12 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(25, 25, 25))
             maxLines = 1
         }
+        display.setBackgroundColor(Color.rgb(38, 40, 45))
         displayArea.addView(display, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.5f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         root.addView(displayArea, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.4f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 4.2f
         ))
 
         val rows = listOf(
@@ -81,6 +83,10 @@ class MainActivity : Activity() {
             listOf("0", ".", "=", "+")
         )
 
+        val keypad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(8))
+        }
         rows.forEach { row ->
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -89,7 +95,7 @@ class MainActivity : Activity() {
             row.forEach { label ->
                 val button = Button(this).apply {
                     text = label
-                    textSize = 20f
+                    textSize = 18f
                     isAllCaps = false
                     setTextColor(if (label in listOf("AC", "DEL", "%", "√", "÷", "×", "−", "+", "="))
                         Color.rgb(35, 75, 125) else Color.rgb(25, 25, 25))
@@ -98,13 +104,20 @@ class MainActivity : Activity() {
                     minHeight = 0
                     setOnClickListener { press(label) }
                 }
-                rowLayout.addView(button, LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+                val buttonParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+                ).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                rowLayout.addView(button, buttonParams)
             }
-            root.addView(rowLayout, LinearLayout.LayoutParams(
+            keypad.addView(rowLayout, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             ))
         }
+        root.addView(keypad, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 5.8f
+        ))
         setContentView(root)
     }
 
