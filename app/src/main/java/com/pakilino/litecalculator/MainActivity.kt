@@ -226,17 +226,32 @@ class MainActivity : Activity() {
                 afterInput()
                 return
             }
-            "√","∛","⁴√","sin","cos","tan","asin","acos","atan",
+            "√","√x","∛","⁴√","sin","cos","tan","asin","acos","atan","sin⁻¹","cos⁻¹","tan⁻¹",
             "sinh","cosh","tanh","asinh","acosh","atanh",
-            "ln","log","log₂","exp","10ˣ","eˣ","x²","x³","1/x",
-            "|x|","x!","floor","ceil" -> { applyScientific(key); afterInput(); return }
-            "+","−","×","÷" -> {
+            "ln","log","log₂","exp","10ˣ","eˣ","x²","x³","1/x","abs",
+            "|x|","n!","floor","ceil" -> {
+                val function = when (key) {
+                    "√x" -> "√"
+                    "sin⁻¹" -> "asin"
+                    "cos⁻¹" -> "acos"
+                    "tan⁻¹" -> "atan"
+                    "abs" -> "|x|"
+                    "n!" -> "x!"
+                    else -> key
+                }
+                applyScientific(function); afterInput(); return
+            }
+            "+","−","×","÷","x^y","xⁿ","mod" -> {
                 if (equalsConfirmed) equalsConfirmed = false
-                chooseOperation(key)
-                if (expressionText.isNotEmpty() && operation == key) expressionText = expressionText.trimEnd() + " " + key + " "
+                val op = when (key) { "x^y","xⁿ" -> "^"; "mod" -> "mod"; else -> key }
+                chooseOperation(op)
+                if (expressionText.isNotEmpty() && operation == op) expressionText = expressionText.trimEnd() + " " + key + " "
             }
             "=" -> confirmResult()
-            else -> { beginFresh(); digit(key); expressionText += key }
+            else -> {
+                if (scientificMode) return
+                beginFresh(); digit(key); expressionText += key
+            }
         }
         afterInput()
     }
@@ -265,7 +280,7 @@ class MainActivity : Activity() {
         operation=op; startNewNumber=true
     }
     private fun evaluate(a: Double,b: Double,op: String): Double? = try {
-        val n = when(op) { "+" -> a+b; "−" -> a-b; "×" -> a*b; "÷" -> if (b==0.0) throw ArithmeticException() else a/b; "^" -> a.pow(b); else -> b }
+        val n = when(op) { "+" -> a+b; "−" -> a-b; "×" -> a*b; "÷" -> if (b==0.0) throw ArithmeticException() else a/b; "^" -> a.pow(b); "mod" -> if (b==0.0) throw ArithmeticException() else a%b; else -> b }
         if (n.isFinite()) n else null
     } catch (_: Exception) { null }
     private fun preview(): String? {
