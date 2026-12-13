@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build optimized release APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,12 +28,12 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Kotlin-Lite-Calculator-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Kotlin-Lite-Calculator-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
