@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private var scientificMode = false
     private var secondFunctions = false
     private var hyperbolicFunctions = false
+    private var lastAnswer = "0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -194,6 +195,30 @@ class MainActivity : Activity() {
         root.addView(keypad, LinearLayout.LayoutParams(-1,0,5.8f).apply { topMargin = -dp(2) })
         setContentView(root)
         refresh()
+    }
+
+    private fun showExponentDialog() {
+        val field=EditText(this).apply { setText("3"); setTextColor(Color.WHITE); hint="Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
+        val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
+        AlertDialog.Builder(this).setTitle("Scientific notation").setMessage("Multiply $current by 10 raised to the exponent.")
+            .setView(box).setPositiveButton("APPLY") { _,_ ->
+                try { val exponent=field.text.toString().toInt(); require(exponent in -308..308)
+                    val value=(current.toDoubleOrNull() ?: throw ArithmeticException())*10.0.pow(exponent)
+                    require(value.isFinite()); current=format(value); lastAnswer=current; expressionText="$current × 10^$exponent"; startNewNumber=true; afterInput()
+                } catch (_:Exception) { showBaseError() }
+            }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
+    }
+
+    private fun showScientificBinaryDialog(key:String) {
+        val field=EditText(this).apply { setText("2"); setTextColor(Color.WHITE); hint=if(key=="mod") "Second number" else "Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
+        val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
+        AlertDialog.Builder(this).setTitle(if(key=="mod") "Remainder" else "Power").setMessage("$current $key …")
+            .setView(box).setPositiveButton("CALCULATE") { _,_ ->
+                try { val a=current.toDoubleOrNull() ?: throw ArithmeticException(); val b=field.text.toString().toDouble()
+                    val result=if(key=="mod") { require(b!=0.0); a%b } else a.pow(b)
+                    require(result.isFinite()); expressionText="$a $key $b"; current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
+                } catch (_:Exception) { showBaseError() }
+            }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
     private fun showCombinationDialog() {
@@ -383,9 +408,11 @@ class MainActivity : Activity() {
             "HYP" -> { hyperbolicFunctions = !hyperbolicFunctions; afterInput(); return }
             "nCr" -> { showCombinationDialog(); return }
             "logₐ" -> { showLogBaseDialog(); return }
+            "x^y","xⁿ","mod" -> { showScientificBinaryDialog(key); return }
+            "Ans" -> { current=lastAnswer; expressionText="Ans"; startNewNumber=true; afterInput(); return }
             "d/dx" -> { showCalculusDialog(false); return }
             "∫","∫ₐᵇ" -> { showCalculusDialog(true); return }
-            "EXP" -> { if (!current.contains("E")) { current += "E"; expressionText += "E"; startNewNumber = true }; afterInput(); return }
+            "EXP" -> { showExponentDialog(); return }
             "," -> { expressionText += ","; afterInput(); return }
             "(" -> { beginFresh(); expressionText += "("; current = "0"; startNewNumber = true }
             ")" -> { expressionText += ")"; startNewNumber = true }
@@ -403,7 +430,7 @@ class MainActivity : Activity() {
             }
             "√","√x","∛","⁴√","sin","cos","tan","asin","acos","atan","sin⁻¹","cos⁻¹","tan⁻¹",
             "sinh","cosh","tanh","asinh","acosh","atanh",
-            "ln","log","log₂","exp","10ˣ","eˣ","x²","x³","1/x","abs",
+            "ln","log","log₂","exp","10ˣ","eˣ","x²","x³","1/x","abs","round",
             "|x|","n!","floor","ceil" -> {
                 val function = when (key) {
                     "√x" -> "√"
@@ -415,6 +442,9 @@ class MainActivity : Activity() {
                     "sin" -> if (secondFunctions) "asin" else if (hyperbolicFunctions) "sinh" else "sin"
                     "cos" -> if (secondFunctions) "acos" else if (hyperbolicFunctions) "cosh" else "cos"
                     "tan" -> if (secondFunctions) "atan" else if (hyperbolicFunctions) "tanh" else "tan"
+                    "log" -> if (secondFunctions) "10ˣ" else "log"
+                    "ln" -> if (secondFunctions) "eˣ" else "ln"
+                    "x²" -> if (secondFunctions) "x³" else "x²"
                     else -> key
                 }
                 secondFunctions = false
@@ -537,9 +567,11 @@ class MainActivity : Activity() {
                 }
                 "floor" -> floor(value)
                 "ceil" -> ceil(value)
+                "round" -> kotlin.math.round(value)
                 else -> value
             }
             current = format(result)
+            lastAnswer = current
             expressionText = key + "(" + expressionText.ifBlank { format(value) } + ")"
             startNewNumber = true
             equalsConfirmed = false
