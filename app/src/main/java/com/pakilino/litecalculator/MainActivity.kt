@@ -14,37 +14,62 @@ import kotlin.math.sqrt
 
 class MainActivity : Activity() {
     private lateinit var display: TextView
+    private lateinit var expression: TextView
     private var current = "0"
     private var stored = 0.0
     private var operation: String? = null
     private var startNewNumber = true
     private var error = false
+    private var expressionText = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(245, 245, 245)
-        window.navigationBarColor = Color.rgb(245, 245, 245)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        window.statusBarColor = Color.rgb(250, 250, 250)
+        window.navigationBarColor = Color.rgb(250, 250, 250)
         buildCalculator()
     }
 
     private fun buildCalculator() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(18), dp(12), dp(12))
+            setPadding(0, 0, 0, 0)
             setBackgroundColor(Color.rgb(250, 250, 250))
         }
 
+        val displayArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+        }
+
+        expression = TextView(this).apply {
+            text = ""
+            textSize = 20f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(Color.rgb(110, 110, 110))
+            maxLines = 2
+        }
+        displayArea.addView(expression, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
         display = TextView(this).apply {
             text = "0"
-            textSize = 42f
+            textSize = 46f
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setTextColor(Color.rgb(25, 25, 25))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
             maxLines = 1
         }
-        root.addView(display, LinearLayout.LayoutParams(
+        displayArea.addView(display, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.5f
+        ))
+        root.addView(displayArea, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.4f
         ))
 
@@ -59,6 +84,7 @@ class MainActivity : Activity() {
         rows.forEach { row ->
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, 0)
             }
             row.forEach { label ->
                 val button = Button(this).apply {
@@ -67,12 +93,13 @@ class MainActivity : Activity() {
                     isAllCaps = false
                     setTextColor(if (label in listOf("AC", "DEL", "%", "√", "÷", "×", "−", "+", "="))
                         Color.rgb(35, 75, 125) else Color.rgb(25, 25, 25))
+                    setPadding(0, 0, 0, 0)
+                    minWidth = 0
+                    minHeight = 0
                     setOnClickListener { press(label) }
                 }
-                rowLayout.addView(button, LinearLayout.LayoutParams(0, 0, 1f).apply {
-                    height = dp(68)
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                })
+                rowLayout.addView(button, LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1f))
             }
             root.addView(rowLayout, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -85,13 +112,34 @@ class MainActivity : Activity() {
         if (error && key != "AC") clear()
         when (key) {
             "AC" -> clear()
-            "DEL" -> delete()
-            "." -> decimal()
-            "%" -> unary { it / 100.0 }
-            "√" -> unary { if (it < 0) throw ArithmeticException() else sqrt(it) }
-            "+", "−", "×", "÷" -> chooseOperation(key)
-            "=" -> calculate()
-            else -> digit(key)
+            "DEL" -> {
+                delete()
+                if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1)
+            }
+            "." -> {
+                decimal()
+                expressionText += key
+            }
+            "%" -> {
+                unary { it / 100.0 }
+                expressionText += key
+            }
+            "√" -> {
+                unary { if (it < 0) throw ArithmeticException() else sqrt(it) }
+                expressionText = "√($expressionText)"
+            }
+            "+", "−", "×", "÷" -> {
+                chooseOperation(key)
+                expressionText += " $key "
+            }
+            "=" -> {
+                expressionText += " ="
+                calculate()
+            }
+            else -> {
+                digit(key)
+                expressionText += key
+            }
         }
         refresh()
     }
@@ -162,11 +210,13 @@ class MainActivity : Activity() {
         operation = null
         startNewNumber = true
         error = false
+        expressionText = ""
     }
 
     private fun refresh() {
+        expression.text = expressionText
         display.text = current
-        display.textSize = if (current.length > 12) 30f else 42f
+        display.textSize = if (current.length > 12) 30f else 46f
     }
 
     private fun format(number: Double): String {
