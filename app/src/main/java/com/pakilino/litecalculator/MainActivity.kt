@@ -27,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.MathContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -156,14 +157,16 @@ class MainActivity : Activity() {
         root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
         val rows = if (scientificMode) listOf(
+            listOf("→"),
             listOf("2nd","HYP","sin","cos","tan"),
             listOf("log","ln","x²","√x","nCr"),
             listOf("x^y","n!","EXP",",","<"),
             listOf("π","e","mod","abs","logₐ"),
             listOf("Ans","sin⁻¹","cos⁻¹","tan⁻¹","1/x"),
-            listOf("round","d/dx","∫","∫ₐᵇ","xⁿ")
+            listOf("round","d/dx","∫","∫ₐᵇ","xⁿ"),
+            listOf("BASE","B+","B−","B×","B÷")
         ) else listOf(
-            listOf("AC","DEL","%","→"),
+            listOf("AC","DEL","%","(",")","→"),
             listOf("7","8","9","÷"),
             listOf("4","5","6","×"),
             listOf("1","2","3","−"),
@@ -203,6 +206,10 @@ class MainActivity : Activity() {
         if (error && key != "AC") clear()
         when (key) {
             "→","←" -> { toggleScientificMode(); return }
+            "BASE" -> { showBaseConversion(); return }
+            "B+","B−","B×","B÷" -> { showBaseArithmetic(key); return }
+            "(" -> { beginFresh(); expressionText += "("; current = "0"; startNewNumber = true }
+            ")" -> { expressionText += ")"; startNewNumber = true }
             "AC" -> clear()
             "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
             "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
