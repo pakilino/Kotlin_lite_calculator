@@ -32,6 +32,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.sqrt
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.tan
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.asin
+import kotlin.math.acos
+import kotlin.math.atan
 
 class MainActivity : Activity() {
     private lateinit var display: TextView
@@ -46,7 +55,7 @@ class MainActivity : Activity() {
     private var expressionText = ""
     private var equalsConfirmed = false
 
-    private data class HistoryEntry(val expression: String, val result: String, val time: Long, var note: String = "")
+    private data class HistoryEntry(val expression: String, val result: String, val time: Long, var label: String = "")
     private val history = mutableListOf<HistoryEntry>()
     private val historyFile: File by lazy { File(filesDir, "calculation_history.json") }
     private val maxHistoryEntries = 5000
@@ -62,6 +71,7 @@ class MainActivity : Activity() {
     private var displayFontSize = 40
     private var requireEqualsConfirmation = true
     private var copyPasteEnabled = true
+    private var scientificMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +96,7 @@ class MainActivity : Activity() {
         displayFontSize = prefs.getInt("displayFontSize", 40).coerceIn(28, 52)
         requireEqualsConfirmation = prefs.getBoolean("requireEqualsConfirmation", true)
         copyPasteEnabled = prefs.getBoolean("copyPasteEnabled", true)
+        scientificMode = prefs.getBoolean("scientificMode", false)
     }
 
     private fun saveSettings() {
@@ -99,7 +110,8 @@ class MainActivity : Activity() {
             .putInt("buttonFontSize", buttonFontSize)
             .putInt("displayFontSize", displayFontSize)
             .putBoolean("requireEqualsConfirmation", requireEqualsConfirmation)
-            .putBoolean("copyPasteEnabled", copyPasteEnabled).apply()
+            .putBoolean("copyPasteEnabled", copyPasteEnabled)
+            .putBoolean("scientificMode", scientificMode).apply()
     }
 
     private fun buildCalculator() {
@@ -135,7 +147,21 @@ class MainActivity : Activity() {
         area.addView(display, LinearLayout.LayoutParams(-1,0,1f))
         root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
-        val rows = listOf(listOf("AC","DEL","%","√"),listOf("7","8","9","÷"),listOf("4","5","6","×"),listOf("1","2","3","−"),listOf("0",".","=","+"))
+        val rows = if (scientificMode) listOf(
+            listOf("←","sin","cos","tan"),
+            listOf("ln","log","√","x²"),
+            listOf("π","e","xʸ","1/x"),
+            listOf("7","8","9","÷"),
+            listOf("4","5","6","×"),
+            listOf("1","2","3","−"),
+            listOf("0",".","=","+")
+        ) else listOf(
+            listOf("AC","DEL","%","→"),
+            listOf("7","8","9","÷"),
+            listOf("4","5","6","×"),
+            listOf("1","2","3","−"),
+            listOf("0",".","=","+")
+        )
         val keypad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
         rows.forEach { row ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,0,0,0); setBackgroundColor(Color.BLACK) }
@@ -173,7 +199,12 @@ class MainActivity : Activity() {
             "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
             "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
             "%" -> { val before = expressionText; unary { it/100.0 }; expressionText = before + "%"; if (!error) addHistory(expressionText,current); equalsConfirmed = true }
-            "√" -> { val before = expressionText; unary { if (it < 0) throw ArithmeticException() else sqrt(it) }; expressionText = "√(" + before + ")"; if (!error) addHistory(expressionText,current); equalsConfirmed = true }
+            "→" -> { scientificMode = true; saveSettings(); buildCalculator(); return }
+            "←" -> { scientificMode = false; saveSettings(); buildCalculator(); return }
+            "xʸ" -> { chooseOperation("^"); expressionText = expressionText.trimEnd() + " ^ "; afterInput(); return }
+            "π" -> { beginFresh(); current = format(Math.PI); startNewNumber = false; expressionText += "π"; afterInput(); return }
+            "e" -> { beginFresh(); current = format(Math.E); startNewNumber = false; expressionText += "e"; afterInput(); return }
+            "√","sin","cos","tan","ln","log","x²","1/x" -> { applyScientific(key); afterInput(); return }
             "+","−","×","÷" -> {
                 if (equalsConfirmed) equalsConfirmed = false
                 chooseOperation(key)
@@ -209,7 +240,7 @@ class MainActivity : Activity() {
         operation=op; startNewNumber=true
     }
     private fun evaluate(a: Double,b: Double,op: String): Double? = try {
-        val n = when(op) { "+" -> a+b; "−" -> a-b; "×" -> a*b; "÷" -> if (b==0.0) throw ArithmeticException() else a/b; else -> b }
+        val n = when(op) { "+" -> a+b; "−" -> a-b; "×" -> a*b; "÷" -> if (b==0.0) throw ArithmeticException() else a/b; "^" -> a.pow(b); else -> b }
         if (n.isFinite()) n else null
     } catch (_: Exception) { null }
     private fun preview(): String? {
@@ -231,6 +262,30 @@ class MainActivity : Activity() {
         if (!equalsConfirmed) addHistory(saved,current)
         equalsConfirmed=true
     }
+    private fun applyScientific(key: String) {
+        try {
+            val value = current.toDoubleOrNull() ?: return
+            val result = when (key) {
+                "√" -> if (value < 0.0) throw ArithmeticException() else sqrt(value)
+                "sin" -> sin(Math.toRadians(value))
+                "cos" -> cos(Math.toRadians(value))
+                "tan" -> tan(Math.toRadians(value))
+                "ln" -> if (value <= 0.0) throw ArithmeticException() else ln(value)
+                "log" -> if (value <= 0.0) throw ArithmeticException() else log10(value)
+                "x²" -> value * value
+                "1/x" -> if (value == 0.0) throw ArithmeticException() else 1.0 / value
+                else -> value
+            }
+            current = format(result)
+            expressionText = key + "(" + expressionText.ifBlank { format(value) } + ")"
+            startNewNumber = true
+            equalsConfirmed = false
+        } catch (_: Exception) {
+            current = "Error"
+            error = true
+        }
+    }
+
     private fun unary(action:(Double)->Double) {
         try { current=format(action(current.toDoubleOrNull() ?: return)); startNewNumber=true }
         catch (_: Exception) { current="Error"; error=true }
@@ -272,7 +327,7 @@ class MainActivity : Activity() {
             if(!historyFile.exists()) return
             val a=JSONArray(historyFile.readText())
             for(i in 0 until a.length()) { val x=a.optJSONObject(i) ?: continue
-                history.add(HistoryEntry(x.optString("expression"),x.optString("result"),x.optLong("time"),x.optString("note")))
+                history.add(HistoryEntry(x.optString("expression"),x.optString("result"),x.optLong("time"),x.optString("label", x.optString("note"))))
             }
             while(history.size>maxHistoryEntries) history.removeAt(0)
         } catch (_:Exception) { history.clear() }
@@ -280,7 +335,7 @@ class MainActivity : Activity() {
     private fun saveHistory() {
         try {
             val a=JSONArray()
-            history.forEach { e -> a.put(JSONObject().apply { put("expression",e.expression); put("result",e.result); put("time",e.time); put("note",e.note) }) }
+            history.forEach { e -> a.put(JSONObject().apply { put("expression",e.expression); put("result",e.result); put("time",e.time); put("label",e.label) }) }
             historyFile.writeText(a.toString())
         } catch (_:Exception) {}
     }
@@ -293,9 +348,9 @@ class MainActivity : Activity() {
                     val row=super.getView(position,convertView,parent); val e=getItem(position)!!
                     val t1=row.findViewById<TextView>(android.R.id.text1); val t2=row.findViewById<TextView>(android.R.id.text2)
                     t1.setTextColor(Color.WHITE); t2.setTextColor(Color.LTGRAY)
-                    t1.text=formatExpression(e.expression)+" = "+formatForDisplay(e.result)
+                    t1.text=if (e.label.isNotBlank()) e.label else formatExpression(e.expression)+" = "+formatForDisplay(e.result)
                     val date=SimpleDateFormat("yyyy-MM-dd  HH:mm:ss",Locale.getDefault()).format(Date(e.time))
-                    t2.text=(if(showDateTime) date else "")+(if(e.note.isNotBlank()) "   •   "+e.note else "")
+                    t2.text=(if(showDateTime) date else "")+(if(e.label.isNotBlank()) "   •   "+formatExpression(e.expression)+" = "+formatForDisplay(e.result) else "")
                     row.setBackgroundColor(Color.BLACK); return row
                 }
             }
@@ -307,10 +362,10 @@ class MainActivity : Activity() {
     }
     private fun showHistoryActions(e:HistoryEntry) {
         AlertDialog.Builder(this).setTitle("History options")
-            .setItems(arrayOf("Take expression","Take result","Copy","Share","Note","Delete")) { _,which ->
+            .setItems(arrayOf("Take expression","Take result","Copy","Share","Rename","Delete")) { _,which ->
                 when(which) {
-                    0 -> { expressionText=e.expression; current=e.result; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
-                    1 -> { expressionText=""; current=e.result; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
+                    0 -> { expressionText=e.expression+" ="; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
+                    1 -> { expressionText=e.result; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
                     2 -> showCopyOptions(e)
                     3 -> { val i=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,e.expression+" = "+e.result) }; startActivity(Intent.createChooser(i,"Share calculation")) }
                     4 -> editNote(e)
@@ -320,13 +375,13 @@ class MainActivity : Activity() {
     }
     private fun showCopyOptions(e:HistoryEntry) {
         AlertDialog.Builder(this).setTitle("Copy").setItems(arrayOf("Full","Expression only","Result only")) { _,which ->
-            copy(if(which==0) e.expression+" = "+e.result else if(which==1) e.expression else e.result)
+            copy(if(which==0) e.expression+" = "+e.result else if(which==1) e.expression+" = "+e.result else e.result)
         }.show().also { styleDialog(it) }
     }
     private fun editNote(e:HistoryEntry) {
-        val input=EditText(this).apply { setText(e.note); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); hint="Write a note"; background=outlinedBlackBackground() }
-        AlertDialog.Builder(this).setTitle("History note").setView(input)
-            .setPositiveButton("SAVE") { _,_ -> e.note=input.text.toString(); saveHistory() }
+        val input=EditText(this).apply { setText(e.label); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); hint="e.g. Christmas budget"; background=outlinedBlackBackground() }
+        AlertDialog.Builder(this).setTitle("Rename history entry").setView(input)
+            .setPositiveButton("SAVE") { _,_ -> e.label=input.text.toString().trim(); saveHistory(); refresh() }
             .setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
     private fun showDisplayClipboardMenu(view:TextView,isExpression:Boolean) {
