@@ -356,7 +356,7 @@ class MainActivity : Activity() {
         GradientDrawable().apply {
             setColor(Color.BLACK)
             cornerRadius = 0f
-            setStroke(dp(1), Color.WHITE)
+            setStroke(dp(1), Color.rgb(38, 38, 38))
         }
 
     private fun dp(value: Int): Int =
