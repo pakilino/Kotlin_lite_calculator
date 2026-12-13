@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
         val rows = if (scientificMode) listOf(
-            listOf("→"),
+            listOf("","","","","→"),
             listOf("2nd","HYP","sin","cos","tan"),
             listOf("log","ln","x²","√x","nCr"),
             listOf("x^y","n!","EXP",",","<"),
@@ -178,6 +178,7 @@ class MainActivity : Activity() {
             row.forEach { key ->
                 val b = Button(this).apply {
                     text = key; textSize = buttonFontSize.toFloat(); isAllCaps = false; setTextColor(Color.WHITE)
+                    if (key.isEmpty()) { visibility = View.INVISIBLE; isEnabled = false }
                     setPadding(0,0,0,0); minWidth = 0; minHeight = 0; elevation = 0f
                     background = outlinedBlackBackground(); setOnClickListener { press(key) }
                     if (key in listOf("2","3","4","5","6","7","8","9")) setOnLongClickListener {
@@ -376,6 +377,24 @@ class MainActivity : Activity() {
         return current.toDoubleOrNull()?.let { evaluate(stored,it,operation!!)?.let { n -> format(n) } }
     }
     private fun confirmResult() {
+        if (expressionText.contains("(") || expressionText.contains(")")) {
+            try {
+                val result = ArithmeticParser(expressionText).parse()
+                val saved = expressionText.trim()
+                current = format(result)
+                stored = result
+                operation = null
+                startNewNumber = true
+                expressionText = saved + " ="
+                if (!equalsConfirmed) addHistory(saved, current)
+                equalsConfirmed = true
+                return
+            } catch (_: Exception) {
+                current = "Error"
+                error = true
+                return
+            }
+        }
         val op=operation
         if (op==null) {
             if (expressionText.isNotBlank() && !equalsConfirmed) { addHistory(expressionText,current); expressionText += " ="; equalsConfirmed=true }
@@ -434,6 +453,71 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             current = "Error"
             error = true
+        }
+    }
+
+    private class ArithmeticParser(source: String) {
+        private val input = source.replace(",", "").replace(" ", "").replace("=", "")
+        private var position = 0
+
+        fun parse(): Double {
+            val value = expression()
+            if (position != input.length || !value.isFinite()) throw IllegalArgumentException("Invalid expression")
+            return value
+        }
+
+        private fun expression(): Double {
+            var value = term()
+            while (position < input.length && (input[position] == '+' || input[position] == '−' || input[position] == '-')) {
+                val op = input[position++]
+                val right = term()
+                value = if (op == '+') value + right else value - right
+            }
+            return value
+        }
+
+        private fun term(): Double {
+            var value = power()
+            while (position < input.length) {
+                val op = input[position]
+                if (op == '×' || op == '*' || op == '÷' || op == '/' || input.startsWith("mod", position)) {
+                    position += if (input.startsWith("mod", position)) 3 else 1
+                    val right = power()
+                    value = when (op) {
+                        '×', '*' -> value * right
+                        '÷', '/' -> value / right
+                        else -> value % right
+                    }
+                    if (!value.isFinite()) throw ArithmeticException()
+                } else break
+            }
+            return value
+        }
+
+        private fun power(): Double {
+            var value = factor()
+            if (position < input.length && input[position] == '^') {
+                position++
+                value = value.pow(power())
+            }
+            return value
+        }
+
+        private fun factor(): Double {
+            if (position >= input.length) throw IllegalArgumentException("Missing value")
+            if (input[position] == '+') { position++; return factor() }
+            if (input[position] == '-' || input[position] == '−') { position++; return -factor() }
+            if (input[position] == '(') {
+                position++
+                val value = expression()
+                if (position >= input.length || input[position] != ')') throw IllegalArgumentException("Missing )")
+                position++
+                return value
+            }
+            val start = position
+            while (position < input.length && (input[position].isDigit() || input[position] == '.')) position++
+            if (start == position) throw IllegalArgumentException("Invalid number")
+            return input.substring(start, position).toDouble()
         }
     }
 
