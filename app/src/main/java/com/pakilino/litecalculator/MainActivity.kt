@@ -352,7 +352,8 @@ class MainActivity : Activity() {
         settingSwitch(body,"Automatic calculation",autoCalculate) { autoCalculate=it; saveSettings(); refresh() }
         settingSwitch(body,"Thousands separators",thousandsSeparators) { thousandsSeparators=it; saveSettings(); refresh() }
         settingSwitch(body,"Long-press zero shortcuts",longPressZeros) { longPressZeros=it; saveSettings() }
-        settingSwitch(body,"Require = to confirm result",requireEqualsConfirmation) { requireEqualsConfirmation=it; saveSettings() }
+        settingValue(body,"Result confirmation","Press = to keep the calculated answer") {}
+        settingValue(body,"Decimal precision","Automatic (up to 12 significant digits)") {}
         heading(body,"DISPLAY")
         settingSwitch(body,"Copy and paste",copyPasteEnabled) { copyPasteEnabled=it; saveSettings(); buildCalculator() }
         settingValue(body,"Boundary visibility",boundaryLevel.toString()+" / 3") { picker("Boundary visibility",boundaryLevel,1,3) { boundaryLevel=it; saveSettings(); buildCalculator() } }
