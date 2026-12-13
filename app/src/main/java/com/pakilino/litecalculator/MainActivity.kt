@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.util.TypedValue
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -77,10 +76,7 @@ class MainActivity : Activity() {
 
         expression = TextView(this).apply {
             text = ""
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
-            setAutoSizeTextTypeUniformWithConfiguration(
-                12, 40, 1, TypedValue.COMPLEX_UNIT_SP
-            )
+            textSize = 40f
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setTextColor(Color.WHITE)
             maxLines = 2
@@ -93,7 +89,7 @@ class MainActivity : Activity() {
 
         display = TextView(this).apply {
             text = "0"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
+            textSize = 40f
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setTextColor(Color.WHITE)
             maxLines = 1
@@ -129,7 +125,7 @@ class MainActivity : Activity() {
             row.forEach { label ->
                 val button = Button(this).apply {
                     text = label
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
+                    textSize = 25f
                     isAllCaps = false
                     setTextColor(Color.WHITE)
                     setPadding(0, 0, 0, 0)
@@ -270,6 +266,15 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         expression.text = formatExpression(expressionText)
+        expression.textSize = 40f
+        expression.post {
+            val availableWidth = (expression.width - expression.paddingLeft - expression.paddingRight).coerceAtLeast(1)
+            val allowedTextWidth = availableWidth * 2f
+            val measuredWidth = expression.paint.measureText(expression.text.toString())
+            if (measuredWidth > allowedTextWidth) {
+                expression.textSize = (40f * allowedTextWidth / measuredWidth).coerceAtLeast(12f)
+            }
+        }
         display.text = if (current == "Error") current else groupNumber(current)
         historyButton.text = "HISTORY (${history.size})"
     }
