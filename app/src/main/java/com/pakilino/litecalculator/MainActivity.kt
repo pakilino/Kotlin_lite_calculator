@@ -41,6 +41,9 @@ import kotlin.math.log10
 import kotlin.math.asin
 import kotlin.math.acos
 import kotlin.math.atan
+import kotlin.math.cbrt
+import kotlin.math.floor
+import kotlin.math.ceil
 
 class MainActivity : Activity() {
     private lateinit var display: TextView
@@ -122,6 +125,14 @@ class MainActivity : Activity() {
             setPadding(dp(12),0,dp(12),0); setBackgroundColor(Color.BLACK); setOnClickListener { showHistory() }
         }
         top.addView(historyButton, LinearLayout.LayoutParams(0,dp(46),1f))
+        val modeToggle = TextView(this).apply {
+            text = if (scientificMode) "←" else "→"
+            textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setPadding(dp(8),0,dp(8),0); setBackgroundColor(Color.BLACK)
+            contentDescription = if (scientificMode) "Basic keypad" else "Scientific keypad"
+            setOnClickListener { scientificMode = !scientificMode; saveSettings(); buildCalculator() }
+        }
+        top.addView(modeToggle, LinearLayout.LayoutParams(dp(48),dp(46)))
         val menu = TextView(this).apply {
             text = "☰"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             setPadding(dp(12),0,dp(16),0); setBackgroundColor(Color.BLACK); contentDescription = "Settings"
@@ -148,13 +159,11 @@ class MainActivity : Activity() {
         root.addView(area, LinearLayout.LayoutParams(-1,0,4.2f))
 
         val rows = if (scientificMode) listOf(
-            listOf("←","sin","cos","tan"),
-            listOf("ln","log","√","x²"),
-            listOf("π","e","xʸ","1/x"),
-            listOf("7","8","9","÷"),
-            listOf("4","5","6","×"),
-            listOf("1","2","3","−"),
-            listOf("0",".","=","+")
+            listOf("sin","cos","tan","asin","acos","atan"),
+            listOf("sinh","cosh","tanh","asinh","acosh","atanh"),
+            listOf("ln","log","log₂","exp","10ˣ","eˣ"),
+            listOf("√","∛","⁴√","x²","x³","1/x"),
+            listOf("|x|","x!","floor","ceil","π","e")
         ) else listOf(
             listOf("AC","DEL","%","→"),
             listOf("7","8","9","÷"),
@@ -171,7 +180,7 @@ class MainActivity : Activity() {
                     setPadding(0,0,0,0); minWidth = 0; minHeight = 0; elevation = 0f
                     background = outlinedBlackBackground(); setOnClickListener { press(key) }
                     if (key in listOf("2","3","4","5","6","7","8","9")) setOnLongClickListener {
-                        if (longPressZeros) insertZeros(key.toInt()-1); true
+                        if (longPressZeros) insertZeros(key.toInt()); true
                     }
                 }
                 line.addView(b, LinearLayout.LayoutParams(0,-1,1f))
@@ -199,12 +208,18 @@ class MainActivity : Activity() {
             "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
             "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
             "%" -> { val before = expressionText; unary { it/100.0 }; expressionText = before + "%"; if (!error) addHistory(expressionText,current); equalsConfirmed = true }
-            "→" -> { scientificMode = true; saveSettings(); buildCalculator(); return }
-            "←" -> { scientificMode = false; saveSettings(); buildCalculator(); return }
-            "xʸ" -> { chooseOperation("^"); expressionText = expressionText.trimEnd() + " ^ "; afterInput(); return }
-            "π" -> { beginFresh(); current = format(Math.PI); startNewNumber = false; expressionText += "π"; afterInput(); return }
-            "e" -> { beginFresh(); current = format(Math.E); startNewNumber = false; expressionText += "e"; afterInput(); return }
-            "√","sin","cos","tan","ln","log","x²","1/x" -> { applyScientific(key); afterInput(); return }
+            "π","e" -> {
+                beginFresh()
+                current = format(if (key == "π") Math.PI else Math.E)
+                startNewNumber = true
+                expressionText = key
+                afterInput()
+                return
+            }
+            "√","∛","⁴√","sin","cos","tan","asin","acos","atan",
+            "sinh","cosh","tanh","asinh","acosh","atanh",
+            "ln","log","log₂","exp","10ˣ","eˣ","x²","x³","1/x",
+            "|x|","x!","floor","ceil" -> { applyScientific(key); afterInput(); return }
             "+","−","×","÷" -> {
                 if (equalsConfirmed) equalsConfirmed = false
                 chooseOperation(key)
@@ -267,13 +282,36 @@ class MainActivity : Activity() {
             val value = current.toDoubleOrNull() ?: return
             val result = when (key) {
                 "√" -> if (value < 0.0) throw ArithmeticException() else sqrt(value)
+                "∛" -> cbrt(value)
+                "⁴√" -> if (value < 0.0) throw ArithmeticException() else sqrt(sqrt(value))
                 "sin" -> sin(Math.toRadians(value))
                 "cos" -> cos(Math.toRadians(value))
                 "tan" -> tan(Math.toRadians(value))
+                "asin" -> Math.toDegrees(asin(value))
+                "acos" -> Math.toDegrees(acos(value))
+                "atan" -> Math.toDegrees(atan(value))
+                "sinh" -> (Math.exp(value)-Math.exp(-value))/2.0
+                "cosh" -> (Math.exp(value)+Math.exp(-value))/2.0
+                "tanh" -> (Math.exp(value)-Math.exp(-value))/(Math.exp(value)+Math.exp(-value))
+                "asinh" -> ln(value + sqrt(value*value+1.0))
+                "acosh" -> if (value < 1.0) throw ArithmeticException() else ln(value + sqrt(value*value-1.0))
+                "atanh" -> if (value <= -1.0 || value >= 1.0) throw ArithmeticException() else 0.5*ln((1.0+value)/(1.0-value))
                 "ln" -> if (value <= 0.0) throw ArithmeticException() else ln(value)
                 "log" -> if (value <= 0.0) throw ArithmeticException() else log10(value)
+                "log₂" -> if (value <= 0.0) throw ArithmeticException() else ln(value)/ln(2.0)
+                "exp" -> Math.exp(value)
+                "10ˣ" -> 10.0.pow(value)
+                "eˣ" -> Math.exp(value)
                 "x²" -> value * value
+                "x³" -> value * value * value
                 "1/x" -> if (value == 0.0) throw ArithmeticException() else 1.0 / value
+                "|x|" -> kotlin.math.abs(value)
+                "x!" -> {
+                    if (value < 0.0 || value > 170.0 || value % 1.0 != 0.0) throw ArithmeticException()
+                    (2..value.toInt()).fold(1.0) { acc, n -> acc*n }
+                }
+                "floor" -> floor(value)
+                "ceil" -> ceil(value)
                 else -> value
             }
             current = format(result)
@@ -362,7 +400,7 @@ class MainActivity : Activity() {
     }
     private fun showHistoryActions(e:HistoryEntry) {
         AlertDialog.Builder(this).setTitle("History options")
-            .setItems(arrayOf("Take expression","Take result","Copy","Share","Rename","Delete")) { _,which ->
+            .setItems(arrayOf("Take expression","Take result","Copy","Share","Note","Delete")) { _,which ->
                 when(which) {
                     0 -> { expressionText=e.expression+" ="; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
                     1 -> { expressionText=e.result; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
@@ -380,7 +418,7 @@ class MainActivity : Activity() {
     }
     private fun editNote(e:HistoryEntry) {
         val input=EditText(this).apply { setText(e.label); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); hint="e.g. Christmas budget"; background=outlinedBlackBackground() }
-        AlertDialog.Builder(this).setTitle("Rename history entry").setView(input)
+        AlertDialog.Builder(this).setTitle("Note").setView(input)
             .setPositiveButton("SAVE") { _,_ -> e.label=input.text.toString().trim(); saveHistory(); refresh() }
             .setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
