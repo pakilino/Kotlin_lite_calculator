@@ -73,6 +73,8 @@ internal fun replaceTrailingNumericOperand(expression: String, currentValue: Str
         token.replace("−", "-").toBigDecimal() == current.toBigDecimalOrNull()) {
         return expression.dropLast(token.length) + replacement
     }
+    val constantSuffix = listOf("π", "pi", "e").firstOrNull { expression.endsWith(it) }
+    if (constantSuffix != null) return expression.dropLast(constantSuffix.length) + replacement
     return if (expression.isBlank()) replacement else expression + replacement
 }
 
@@ -545,8 +547,10 @@ class MainActivity : Activity() {
                     "x²" -> if (secondFunctions) "x³" else "x²"
                     else -> key
                 }
+                val constantOperand = expressionText.endsWith("π") || expressionText.endsWith("pi") || expressionText.endsWith("e")
+                val hasCurrentOperand = !startNewNumber || constantOperand
                 if (key in listOf("sin","cos","tan","sin⁻¹","cos⁻¹","tan⁻¹","asin","acos","atan","sinh","cosh","tanh","asinh","acosh","atanh")) {
-                    if (!startNewNumber && current.toDoubleOrNull() != null) {
+                    if (hasCurrentOperand && current.toDoubleOrNull() != null) {
                         applyScientific(function)
                     } else {
                         beginFresh()
@@ -555,6 +559,22 @@ class MainActivity : Activity() {
                         startNewNumber = true
                         equalsConfirmed = false
                     }
+                    secondFunctions = false
+                    updateScientificToggleColours()
+                    afterInput()
+                    return
+                }
+                if (!hasCurrentOperand && operation != null && function != "x!") {
+                    val parserFunction = when (function) {
+                        "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
+                        "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
+                        "1/x" -> "recip"; "|x|" -> "abs"; "log₂" -> "log2"
+                        else -> function
+                    }
+                    expressionText += parserFunction + "("
+                    current = "0"
+                    startNewNumber = true
+                    equalsConfirmed = false
                     secondFunctions = false
                     updateScientificToggleColours()
                     afterInput()
@@ -585,10 +605,21 @@ class MainActivity : Activity() {
                     }
                     val op = when (key) { "x^y","xⁿ" -> "^"; "mod" -> "mod"; else -> key }
                     if (operation != null && startNewNumber) {
-                        expressionText = expressionText.trimEnd()
-                            .removeSuffix("mod").trimEnd()
-                            .removeSuffix("×").removeSuffix("÷").removeSuffix("−").removeSuffix("+").trimEnd()
-                        operation = null
+                        val trimmed = expressionText.trimEnd()
+                        val hasTrailingOperator = listOf("+", "−", "×", "÷", "mod").any { trimmed.endsWith(it) }
+                        if (hasTrailingOperator) {
+                            expressionText = trimmed.removeSuffix("mod").trimEnd()
+                                .removeSuffix("×").removeSuffix("÷").removeSuffix("−").removeSuffix("+").trimEnd()
+                            operation = null
+                        } else {
+                            val completedValue = try { ArithmeticParser(trimmed).parse() } catch (_: Exception) { null }
+                            if (completedValue != null && completedValue.isFinite()) {
+                                current = format(completedValue)
+                                stored = completedValue
+                                expressionText = current
+                                operation = null
+                            }
+                        }
                     }
                     chooseOperation(op)
                     if (expressionText.isNotEmpty() && operation == op) expressionText = expressionText.trimEnd() + " " + key + " "
