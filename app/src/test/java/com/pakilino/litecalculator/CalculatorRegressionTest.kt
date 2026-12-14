@@ -74,7 +74,7 @@ class CalculatorRegressionTest {
         assertEquals("A", convertBaseValue("1010", 2, 16).toString(16).uppercase())
         assertEquals("20", baseArithmeticValue("1010", 2, "A", 16, "B+").toString())
         assertEquals("11", baseArithmeticValue("110", 2, "10", 2, "B÷").toString(2))
-        assertEquals("100000", baseArithmeticValue("100", 2, "10", 2, "B×").toString(2))
+        assertEquals("1000", baseArithmeticValue("100", 2, "10", 2, "B×").toString(2))
     }
 
     @Test(expected = IllegalArgumentException::class)
