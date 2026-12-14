@@ -50,15 +50,30 @@ private fun cleanTrigResult(value: Double): Double =
 
 private fun inverseHyperbolicSine(value: Double): Double {
     val magnitude = kotlin.math.abs(value)
-    val result = if (magnitude > 1e154) ln(magnitude) + ln(2.0)
-        else ln(magnitude + sqrt(magnitude * magnitude + 1.0))
+    val result = when {
+        magnitude > 1e154 -> ln(magnitude) + ln(2.0)
+        magnitude < 1e-8 -> magnitude
+        else -> kotlin.math.ln1p(magnitude + (magnitude * magnitude) /
+            (1.0 + sqrt(1.0 + magnitude * magnitude)))
+    }
     return if (value < 0.0) -result else result
 }
 
 private fun inverseHyperbolicCosine(value: Double): Double {
     if (value < 1.0) throw ArithmeticException()
-    return if (value > 1e154) ln(value) + ln(2.0)
-        else ln(value + sqrt(value * value - 1.0))
+    val result = if (value > 1e154) ln(value) + ln(2.0)
+        else kotlin.math.ln1p((value - 1.0) + sqrt((value - 1.0) * (value + 1.0)))
+    return result
+}
+
+internal fun replaceTrailingNumericOperand(expression: String, currentValue: String, replacement: String): String {
+    val token = Regex("[+−-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$").find(expression)?.value
+    val current = currentValue.replace("−", "-").replace(",", "")
+    if (token != null && token.replace("−", "-").toBigDecimalOrNull() != null &&
+        token.replace("−", "-").toBigDecimal() == current.toBigDecimalOrNull()) {
+        return expression.dropLast(token.length) + replacement
+    }
+    return if (expression.isBlank()) replacement else expression + replacement
 }
 
 internal fun exactFactorial(n: Int): BigInteger {
@@ -500,11 +515,14 @@ class MainActivity : Activity() {
             "%" -> { beginFresh(); if (expressionText.isNotBlank() && !expressionText.endsWith("%")) expressionText += "%"; startNewNumber = true; equalsConfirmed = false }
             "π","e" -> {
                 beginFresh()
-                current = format(if (key == "π") Math.PI else Math.E)
+                val constant = format(if (key == "π") Math.PI else Math.E)
+                val hadOperand = !startNewNumber && expressionText.isNotBlank()
+                expressionText += (if (hadOperand) "*" else "") + key
+                current = constant
                 lastAnswer = current
                 lastAnswerDecimal = current.toBigDecimalOrNull()
                 startNewNumber = true
-                expressionText = key
+                equalsConfirmed = false
                 afterInput()
                 return
             }
@@ -528,11 +546,15 @@ class MainActivity : Activity() {
                     else -> key
                 }
                 if (key in listOf("sin","cos","tan","sin⁻¹","cos⁻¹","tan⁻¹","asin","acos","atan","sinh","cosh","tanh","asinh","acosh","atanh")) {
-                    beginFresh()
-                    expressionText += function + "("
-                    current = "0"
-                    startNewNumber = true
-                    equalsConfirmed = false
+                    if (!startNewNumber && current.toDoubleOrNull() != null) {
+                        applyScientific(function)
+                    } else {
+                        beginFresh()
+                        expressionText += function + "("
+                        current = "0"
+                        startNewNumber = true
+                        equalsConfirmed = false
+                    }
                     secondFunctions = false
                     updateScientificToggleColours()
                     afterInput()
@@ -556,10 +578,18 @@ class MainActivity : Activity() {
                     equalsConfirmed = false
                 } else {
                     if (equalsConfirmed) {
-                        expressionText = current
+                        val recalled = lastAnswerDecimal?.stripTrailingZeros()?.toPlainString() ?: current
+                        expressionText = recalled
+                        current = recalled
                         equalsConfirmed = false
                     }
                     val op = when (key) { "x^y","xⁿ" -> "^"; "mod" -> "mod"; else -> key }
+                    if (operation != null && startNewNumber) {
+                        expressionText = expressionText.trimEnd()
+                            .removeSuffix("mod").trimEnd()
+                            .removeSuffix("×").removeSuffix("÷").removeSuffix("−").removeSuffix("+").trimEnd()
+                        operation = null
+                    }
                     chooseOperation(op)
                     if (expressionText.isNotEmpty() && operation == op) expressionText = expressionText.trimEnd() + " " + key + " "
                 }
@@ -619,11 +649,15 @@ class MainActivity : Activity() {
         } else if (!current.contains(".")) current += "."
     }
     private fun chooseOperation(op: String) {
-        val value = current.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
+        val currentValue = current.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
             ?: lastAnswerDecimal?.toDouble()?.takeIf { it.isFinite() }
             ?: return
+        val value = if (operation == null && expressionText.isNotBlank()) {
+            try { ArithmeticParser(expressionText.trim()).parse().takeIf { it.isFinite() } ?: currentValue }
+            catch (_: Exception) { currentValue }
+        } else currentValue
         if (operation != null && !startNewNumber) {
-            val result = evaluate(stored,value,operation!!) ?: return
+            val result = evaluate(stored,currentValue,operation!!) ?: return
             stored=result; current=format(result)
         } else stored=value
         operation=op; startNewNumber=true
@@ -719,7 +753,7 @@ class MainActivity : Activity() {
                 "tanh" -> kotlin.math.tanh(value)
                 "asinh" -> inverseHyperbolicSine(value)
                 "acosh" -> inverseHyperbolicCosine(value)
-                "atanh" -> if (value <= -1.0 || value >= 1.0) throw ArithmeticException() else 0.5*ln((1.0+value)/(1.0-value))
+                "atanh" -> if (value <= -1.0 || value >= 1.0) throw ArithmeticException() else 0.5*(kotlin.math.ln1p(value)-kotlin.math.ln1p(-value))
                 "ln" -> if (value <= 0.0) throw ArithmeticException() else ln(value)
                 "log" -> if (value <= 0.0) throw ArithmeticException() else log10(value)
                 "log₂" -> if (value <= 0.0) throw ArithmeticException() else ln(value)/ln(2.0)
@@ -749,7 +783,8 @@ class MainActivity : Activity() {
                 "1/x" -> "recip"; "|x|" -> "abs"; "x!" -> "fact"; "log₂" -> "log2"
                 else -> key
             }
-            expressionText = parserFunction + "(" + format(value) + ")"
+            val replacement = parserFunction + "(" + format(value) + ")"
+            expressionText = replaceTrailingNumericOperand(expressionText, format(value), replacement)
             startNewNumber = true
             equalsConfirmed = false
         } catch (_: Exception) {
@@ -831,7 +866,7 @@ class MainActivity : Activity() {
                     "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
                     "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
                     "asinh" -> inverseHyperbolicSine(arg); "acosh" -> inverseHyperbolicCosine(arg)
-                    "atanh" -> if(arg<=-1 || arg>=1) throw ArithmeticException() else 0.5*ln((1+arg)/(1-arg))
+                    "atanh" -> if(arg<=-1 || arg>=1) throw ArithmeticException() else 0.5*(kotlin.math.ln1p(arg)-kotlin.math.ln1p(-arg))
                     "sqrt" -> sqrt(arg); "cbrt" -> Math.cbrt(arg)
                     "fourthroot" -> if(arg<0) throw ArithmeticException() else sqrt(sqrt(arg))
                     "ln" -> ln(arg); "log" -> log10(arg); "log2" -> ln(arg)/ln(2.0)
