@@ -187,8 +187,8 @@ class CalculatorRegressionTest {
         try {
             val target = File(directory, "history.json")
             target.writeText("old")
-            writeFileAtomically(target, "[{\\"result\\":\\"new\\"}]")
-            assertEquals("[{\\"result\\":\\"new\\"}]", target.readText())
+            writeFileAtomically(target, """[{"result":"new"}]""")
+            assertEquals("""[{"result":"new"}]""", target.readText())
             assertEquals(false, File(directory, "history.json.tmp").exists())
             assertEquals(false, File(directory, "history.json.bak").exists())
         } finally {
