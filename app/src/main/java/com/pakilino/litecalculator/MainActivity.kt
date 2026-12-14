@@ -564,11 +564,11 @@ class MainActivity : Activity() {
                     afterInput()
                     return
                 }
-                if (!hasCurrentOperand && operation != null && function != "x!") {
+                if (!hasCurrentOperand && operation != null) {
                     val parserFunction = when (function) {
                         "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
                         "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
-                        "1/x" -> "recip"; "|x|" -> "abs"; "log₂" -> "log2"
+                        "1/x" -> "recip"; "|x|" -> "abs"; "log₂" -> "log2"; "x!" -> "fact"
                         else -> function
                     }
                     expressionText += parserFunction + "("
