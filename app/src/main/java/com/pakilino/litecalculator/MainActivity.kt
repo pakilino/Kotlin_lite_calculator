@@ -88,17 +88,6 @@ internal fun wrapTrailingOperand(expression: String, function: String, fallbackV
     if (start >= source.length) return "$source$function($fallbackValue)"
     return source.substring(0, start) + function + "(" + source.substring(start).trim() + ")"
 }
-internal fun replaceTrailingNumericOperand(expression: String, currentValue: String, replacement: String): String {
-    val token = Regex("[+−-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$").find(expression)?.value
-    val current = currentValue.replace("−", "-").replace(",", "")
-    if (token != null && token.replace("−", "-").toBigDecimalOrNull() != null &&
-        token.replace("−", "-").toBigDecimal() == current.toBigDecimalOrNull()) {
-        return expression.dropLast(token.length) + replacement
-    }
-    val constantSuffix = listOf("π", "pi", "e").firstOrNull { expression.endsWith(it) }
-    if (constantSuffix != null) return expression.dropLast(constantSuffix.length) + replacement
-    return if (expression.isBlank()) replacement else expression + replacement
-}
 
 private fun inverseHyperbolicSine(value: Double): Double {
     val magnitude = kotlin.math.abs(value)
