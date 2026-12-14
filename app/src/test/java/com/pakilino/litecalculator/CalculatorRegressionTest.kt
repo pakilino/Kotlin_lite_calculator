@@ -29,6 +29,38 @@ class CalculatorRegressionTest {
         assertEquals(0.0, calculate("cos(90)"), 0.0)
     }
 
+    @Test fun scientificFunctionsCoverInverseHyperbolicAndLogarithmicOperations() {
+        assertEquals(30.0, calculate("asin(0.5)"), 1e-10)
+        assertEquals(60.0, calculate("acos(0.5)"), 1e-10)
+        assertEquals(45.0, calculate("atan(1)"), 1e-10)
+        assertEquals(0.0, calculate("sinh(0)"), 1e-12)
+        assertEquals(1.0, calculate("cosh(0)"), 1e-12)
+        assertEquals(0.0, calculate("tanh(0)"), 1e-12)
+        assertEquals(0.0, calculate("asinh(0)"), 1e-12)
+        assertEquals(0.0, calculate("acosh(1)"), 1e-12)
+        assertEquals(0.0, calculate("atanh(0)"), 1e-12)
+        assertEquals(2.0, calculate("log(100)"), 1e-12)
+        assertEquals(1.0, calculate("ln(e)"), 1e-12)
+        assertEquals(3.0, calculate("log2(8)"), 1e-12)
+    }
+
+    @Test fun rootsPowersAndRoundingFunctionsWork() {
+        assertEquals(3.0, calculate("sqrt(9)"), 1e-12)
+        assertEquals(-2.0, calculate("cbrt(-8)"), 1e-12)
+        assertEquals(2.0, calculate("fourthroot(16)"), 1e-12)
+        assertEquals(25.0, calculate("square(5)"), 1e-12)
+        assertEquals(125.0, calculate("cube(5)"), 1e-12)
+        assertEquals(0.25, calculate("recip(4)"), 1e-12)
+        assertEquals(4.0, calculate("abs(-4)"), 1e-12)
+        assertEquals(1000.0, calculate("tenpow(3)"), 1e-12)
+        assertEquals(Math.E, calculate("exp(1)"), 1e-12)
+        assertEquals(2.0, calculate("floor(2.9)"), 1e-12)
+        assertEquals(3.0, calculate("ceil(2.1)"), 1e-12)
+        assertEquals(3.0, calculate("round(2.6)"), 1e-12)
+        assertEquals(120.0, calculate("fact(5)"), 1e-12)
+        assertEquals(9.0, MainActivity.ArithmeticParser("x^2", 3.0).parse(), 1e-12)
+    }
+
     @Test fun exactFactorialUsesBigInteger() {
         assertEquals("1", exactFactorial(0).toString())
         assertEquals("120", exactFactorial(5).toString())
