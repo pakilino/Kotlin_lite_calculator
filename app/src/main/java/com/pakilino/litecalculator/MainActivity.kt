@@ -372,7 +372,7 @@ class MainActivity : Activity() {
                     require(n>=0 && r>=0 && r<=n && n<=10000)
                     val result = exactCombination(n, r)
                     commitDialogResult("$n nCr $r", result.toString(), BigDecimal(result))
-                } catch (_:Exception) { showBaseError() }
+                } catch (_:Exception) { showCalculationError("Enter whole numbers with 0 ≤ r ≤ n. The total n cannot exceed 10,000.") }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
