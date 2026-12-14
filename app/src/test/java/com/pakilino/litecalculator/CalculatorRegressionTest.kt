@@ -64,6 +64,18 @@ class CalculatorRegressionTest {
         assertEquals(9.0, MainActivity.ArithmeticParser("x^2", 3.0).parse(), 1e-12)
     }
 
+    @Test fun combinationsAreExact() {
+        assertEquals("10", exactCombination(5, 2).toString())
+        assertEquals("2598960", exactCombination(52, 5).toString())
+        assertEquals("1", exactCombination(100, 0).toString())
+    }
+
+    @Test fun numericalCalculusUsesTheExpressionParser() {
+        assertEquals(4.0, numericalDerivative("x^2", 2.0), 1e-6)
+        assertEquals(1.0 / 3.0, numericalIntegral("x^2", 0.0, 1.0), 1e-8)
+        assertEquals(-1.0 / 3.0, numericalIntegral("x^2", 1.0, 0.0), 1e-8)
+    }
+
     @Test fun exactFactorialUsesBigInteger() {
         assertEquals("1", exactFactorial(0).toString())
         assertEquals("120", exactFactorial(5).toString())
