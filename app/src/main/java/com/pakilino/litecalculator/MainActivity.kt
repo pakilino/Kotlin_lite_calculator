@@ -784,7 +784,7 @@ class MainActivity : Activity() {
             if(input[position]=='x' || input[position]=='X') { position++; return postfix(Value(xValue)) }
             if(input[position].isLetter()) {
                 val start=position
-                while(position<input.length && input[position].isLetter()) position++
+                while(position<input.length && input[position].isLetterOrDigit()) position++
                 val name=input.substring(start,position).lowercase(Locale.ROOT)
                 if(name=="pi") return postfix(Value(Math.PI))
                 if(name=="e") return postfix(Value(Math.E))
