@@ -652,14 +652,14 @@ class MainActivity : Activity() {
             return left
         }
         private fun term():Value {
-            var left=power()
+            var left=unary()
             while(position<input.length) {
                 val c=input[position]
                 val isMod=input.startsWith("mod",position)
                 val implicit=c=='(' || c=='x' || c=='X' || c.isDigit() || c=='p' || c=='π'
                 if(c=='*' || c=='/' || isMod || implicit) {
                     if(c=='*' || c=='/') position++ else if(isMod) position+=3
-                    val right=power()
+                    val right=unary()
                     val result=when { c=='/' -> left.number/right.number; isMod -> left.number%right.number; else -> left.number*right.number }
                     if(!result.isFinite()) throw ArithmeticException()
                     left=Value(result)
@@ -667,15 +667,15 @@ class MainActivity : Activity() {
             }
             return left
         }
-        private fun power():Value {
-            var left=unary()
-            if(position<input.length && input[position]=='^') { position++; left=Value(left.number.pow(power().number)) }
-            return left
-        }
         private fun unary():Value {
             if(position<input.length && input[position]=='+') { position++; return unary() }
             if(position<input.length && input[position]=='-') { position++; return Value(-unary().number) }
-            return factor()
+            return power()
+        }
+        private fun power():Value {
+            var left=factor()
+            if(position<input.length && input[position]=='^') { position++; left=Value(left.number.pow(unary().number)) }
+            return left
         }
         private fun factor():Value {
             if(position>=input.length) throw IllegalArgumentException("Missing value")
