@@ -100,6 +100,31 @@ internal fun numericalIntegral(function: String, lower: Double, upper: Double, i
     return (sum * h / 3.0).also { require(it.isFinite()) }
 }
 
+internal fun convertBaseValue(number: String, fromBase: Int, toBase: Int): BigInteger {
+    require(fromBase in 2..36 && toBase in 2..36)
+    return BigInteger(number.trim().replace("_", ""), fromBase)
+}
+
+internal fun baseArithmeticValue(
+    first: String, firstBase: Int, second: String, secondBase: Int, operation: String
+): BigInteger {
+    require(firstBase in 2..36 && secondBase in 2..36)
+    val a = BigInteger(first.trim(), firstBase)
+    val b = BigInteger(second.trim(), secondBase)
+    return when (operation) {
+        "B+" -> a.add(b)
+        "B−" -> a.subtract(b)
+        "B×" -> a.multiply(b)
+        "B÷" -> {
+            require(b != BigInteger.ZERO)
+            val quotientAndRemainder = a.divideAndRemainder(b)
+            require(quotientAndRemainder[1] == BigInteger.ZERO) { "Division must be exact." }
+            quotientAndRemainder[0]
+        }
+        else -> throw IllegalArgumentException("Unknown base operation")
+    }
+}
+
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
@@ -370,7 +395,7 @@ class MainActivity : Activity() {
                     val from = fields.second[1].text.toString().toInt()
                     val to = fields.second[2].text.toString().toInt()
                     require(from in 2..36 && to in 2..36)
-                    val value = BigInteger(number, from)
+                    val value = convertBaseValue(number, from, to)
                     val answer = value.toString(to).uppercase(Locale.ROOT)
                     commitDialogResult("$number (base $from) → (base $to)", answer, BigDecimal(value))
                 } catch (_: Exception) {
@@ -395,19 +420,7 @@ class MainActivity : Activity() {
                     val bBase = fields.second[3].text.toString().toInt()
                     val outBase = fields.second[4].text.toString().toInt()
                     require(aBase in 2..36 && bBase in 2..36 && outBase in 2..36)
-                    val a = BigInteger(aText, aBase)
-                    val b = BigInteger(bText, bBase)
-                    val result = when (operationKey) {
-                        "B+" -> a.add(b)
-                        "B−" -> a.subtract(b)
-                        "B×" -> a.multiply(b)
-                        else -> {
-                            require(b != BigInteger.ZERO)
-                            val qr = a.divideAndRemainder(b)
-                            require(qr[1] == BigInteger.ZERO) { "Use an exact whole-number division." }
-                            qr[0]
-                        }
-                    }
+                    val result = baseArithmeticValue(aText, aBase, bText, bBase, operationKey)
                     val answer = result.toString(outBase).uppercase(Locale.ROOT)
                     commitDialogResult("$aText (base $aBase) $symbol $bText (base $bBase)", answer, BigDecimal(result))
                 } catch (_: Exception) {
