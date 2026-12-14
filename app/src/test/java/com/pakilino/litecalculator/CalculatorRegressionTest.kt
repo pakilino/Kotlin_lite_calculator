@@ -172,7 +172,7 @@ class CalculatorRegressionTest {
         assertEquals("5 + abs(2)", wrapTrailingOperand("5 + 2", "abs", "2"))
         assertEquals("abs((5+6))", wrapTrailingOperand("(5+6)", "abs", "11"))
         assertEquals("2*abs(pi)", wrapTrailingOperand("2*pi", "abs", "3.14159"))
-        assertEquals("5 + fact(3!)", wrapTrailingOperand("5 + 3!", "fact", "6"))
+        assertEquals("5 + abs(3!)", wrapTrailingOperand("5 + 3!", "abs", "6"))
     }
 
     @Test fun fivePointDerivativeAndAdaptiveIntegralRemainAccurate() {
