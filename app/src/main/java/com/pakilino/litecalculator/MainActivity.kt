@@ -48,6 +48,19 @@ import kotlin.math.ceil
 private fun cleanTrigResult(value: Double): Double =
     if (kotlin.math.abs(value) < 1e-12) 0.0 else value
 
+private fun inverseHyperbolicSine(value: Double): Double {
+    val magnitude = kotlin.math.abs(value)
+    val result = if (magnitude > 1e154) ln(magnitude) + ln(2.0)
+        else ln(magnitude + sqrt(magnitude * magnitude + 1.0))
+    return if (value < 0.0) -result else result
+}
+
+private fun inverseHyperbolicCosine(value: Double): Double {
+    if (value < 1.0) throw ArithmeticException()
+    return if (value > 1e154) ln(value) + ln(2.0)
+        else ln(value + sqrt(value * value - 1.0))
+}
+
 internal fun exactFactorial(n: Int): BigInteger {
     require(n in 0..10000)
     var result = BigInteger.ONE
@@ -668,11 +681,11 @@ class MainActivity : Activity() {
                 "asin" -> Math.toDegrees(asin(value))
                 "acos" -> Math.toDegrees(acos(value))
                 "atan" -> Math.toDegrees(atan(value))
-                "sinh" -> (Math.exp(value)-Math.exp(-value))/2.0
-                "cosh" -> (Math.exp(value)+Math.exp(-value))/2.0
-                "tanh" -> (Math.exp(value)-Math.exp(-value))/(Math.exp(value)+Math.exp(-value))
-                "asinh" -> ln(value + sqrt(value*value+1.0))
-                "acosh" -> if (value < 1.0) throw ArithmeticException() else ln(value + sqrt(value*value-1.0))
+                "sinh" -> kotlin.math.sinh(value)
+                "cosh" -> kotlin.math.cosh(value)
+                "tanh" -> kotlin.math.tanh(value)
+                "asinh" -> inverseHyperbolicSine(value)
+                "acosh" -> inverseHyperbolicCosine(value)
                 "atanh" -> if (value <= -1.0 || value >= 1.0) throw ArithmeticException() else 0.5*ln((1.0+value)/(1.0-value))
                 "ln" -> if (value <= 0.0) throw ArithmeticException() else ln(value)
                 "log" -> if (value <= 0.0) throw ArithmeticException() else log10(value)
@@ -784,7 +797,7 @@ class MainActivity : Activity() {
                     "sin" -> cleanTrigResult(sin(Math.toRadians(arg))); "cos" -> cleanTrigResult(cos(Math.toRadians(arg))); "tan" -> { val radians=Math.toRadians(arg); if(kotlin.math.abs(cos(radians))<1e-12) throw ArithmeticException(); cleanTrigResult(tan(radians)) }
                     "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
                     "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
-                    "asinh" -> ln(arg + sqrt(arg*arg+1.0)); "acosh" -> if(arg<1) throw ArithmeticException() else ln(arg+sqrt(arg*arg-1.0))
+                    "asinh" -> inverseHyperbolicSine(arg); "acosh" -> inverseHyperbolicCosine(arg)
                     "atanh" -> if(arg<=-1 || arg>=1) throw ArithmeticException() else 0.5*ln((1+arg)/(1-arg))
                     "sqrt" -> sqrt(arg); "cbrt" -> Math.cbrt(arg)
                     "fourthroot" -> if(arg<0) throw ArithmeticException() else sqrt(sqrt(arg))
