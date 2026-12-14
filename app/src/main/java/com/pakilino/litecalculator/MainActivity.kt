@@ -586,7 +586,7 @@ class MainActivity : Activity() {
         } else if (!current.contains(".")) current += "."
     }
     private fun chooseOperation(op: String) {
-        val value = current.replace(",", "").toDoubleOrNull()
+        val value = current.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
             ?: lastAnswerDecimal?.toDouble()?.takeIf { it.isFinite() }
             ?: return
         if (operation != null && !startNewNumber) {
