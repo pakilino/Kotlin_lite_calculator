@@ -78,6 +78,19 @@ internal fun replaceTrailingNumericOperand(expression: String, currentValue: Str
     return if (expression.isBlank()) replacement else expression + replacement
 }
 
+internal fun removeLastExpressionToken(expression: String): String {
+    val source = expression.trimEnd()
+    if (source.isEmpty()) return ""
+    if (source.endsWith("mod") && source.length > 3 &&
+        (source[source.length - 4].isWhitespace() || source[source.length - 4] == '(')) {
+        return source.dropLast(3).trimEnd()
+    }
+    if (source.last() in charArrayOf('+', '−', '-', '×', '*', '÷', '/')) {
+        return source.dropLast(1).trimEnd()
+    }
+    return source.dropLast(1)
+}
+
 internal fun exactFactorial(n: Int): BigInteger {
     require(n in 0..170)
     var result = BigInteger.ONE
@@ -306,7 +319,8 @@ class MainActivity : Activity() {
         current = result
         lastAnswer = result
         lastAnswerDecimal = decimalValue
-        stored = decimalValue?.toDouble() ?: result.toDoubleOrNull() ?: 0.0
+        stored = (decimalValue?.toDouble() ?: result.toDoubleOrNull() ?: Double.NaN)
+            .takeIf { it.isFinite() } ?: Double.NaN
         operation = null
         startNewNumber = true
         equalsConfirmed = true
@@ -315,9 +329,10 @@ class MainActivity : Activity() {
     }
 
     private fun currentExpressionValue(): Pair<String, Double> {
-        val source = expressionText.trim().ifEmpty { current.replace(",", "") }
-        val value = try { ArithmeticParser(source).parse() }
-        catch (_: Exception) { current.replace(",", "").toDoubleOrNull() ?: throw ArithmeticException("Invalid expression.") }
+        val entered = expressionText.trim().removeSuffix("=").trim()
+        val source = entered.ifEmpty { current.replace(",", "").trim() }
+        require(source.isNotEmpty()) { "Enter a value first." }
+        val value = ArithmeticParser(source).parse()
         require(value.isFinite())
         return source to value
     }
@@ -573,7 +588,7 @@ class MainActivity : Activity() {
                     "sin⁻¹" -> "asin"
                     "cos⁻¹" -> "acos"
                     "tan⁻¹" -> "atan"
-                    "abs" -> "|x|"
+                    "abs" -> "abs"
                     "n!" -> "x!"
                     "sin" -> if (secondFunctions && hyperbolicFunctions) "asinh" else if (secondFunctions) "asin" else if (hyperbolicFunctions) "sinh" else "sin"
                     "cos" -> if (secondFunctions && hyperbolicFunctions) "acosh" else if (secondFunctions) "acos" else if (hyperbolicFunctions) "cosh" else "cos"
@@ -604,7 +619,7 @@ class MainActivity : Activity() {
                     val parserFunction = when (function) {
                         "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
                         "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
-                        "1/x" -> "recip"; "|x|" -> "abs"; "log₂" -> "log2"; "x!" -> "fact"
+                        "1/x" -> "recip"; "abs" -> "abs"; "|x|" -> "abs"; "log₂" -> "log2"; "x!" -> "fact"
                         else -> function
                     }
                     expressionText += parserFunction + "("
@@ -718,7 +733,7 @@ class MainActivity : Activity() {
     private fun chooseOperation(op: String) {
         val currentValue = current.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
             ?: lastAnswerDecimal?.toDouble()?.takeIf { it.isFinite() }
-            ?: return
+            ?: run { current = "Error"; error = true; return }
         val value = if (operation == null && expressionText.isNotBlank()) {
             try { ArithmeticParser(expressionText.trim()).parse().takeIf { it.isFinite() } ?: currentValue }
             catch (_: Exception) { currentValue }
@@ -830,7 +845,7 @@ class MainActivity : Activity() {
                 "x²" -> value * value
                 "x³" -> value * value * value
                 "1/x" -> if (value == 0.0) throw ArithmeticException() else 1.0 / value
-                "|x|" -> kotlin.math.abs(value)
+                "abs", "|x|" -> kotlin.math.abs(value)
                 "x!" -> {
                     if (value < 0.0 || value > 170.0 || value % 1.0 != 0.0) throw ArithmeticException()
                     (2..value.toInt()).fold(1.0) { acc, n -> acc*n }
@@ -847,7 +862,7 @@ class MainActivity : Activity() {
             val parserFunction = when (key) {
                 "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
                 "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
-                "1/x" -> "recip"; "|x|" -> "abs"; "x!" -> "fact"; "log₂" -> "log2"
+                "1/x" -> "recip"; "abs", "|x|" -> "abs"; "x!" -> "fact"; "log₂" -> "log2"
                 else -> key
             }
             val replacement = parserFunction + "(" + format(value) + ")"
@@ -981,8 +996,7 @@ class MainActivity : Activity() {
     }
     private fun delete() {
         if (expressionText.isNotEmpty()) {
-            val trimmed = expressionText.trimEnd()
-            expressionText = if (trimmed.isEmpty()) "" else trimmed.dropLast(1)
+            expressionText = removeLastExpressionToken(expressionText)
             val source = expressionText.trim()
             val trailingOperator = when {
                 source.endsWith("mod") -> "mod"
@@ -993,9 +1007,12 @@ class MainActivity : Activity() {
                 else -> null
             }
             if (trailingOperator != null) {
-                val prefix = source.removeSuffix("mod").trimEnd().removeSuffix("+").removeSuffix("−")
-                    .removeSuffix("-").removeSuffix("×").removeSuffix("*").removeSuffix("÷").removeSuffix("/").trim()
-                stored = try { if (prefix.isBlank()) 0.0 else ArithmeticParser(prefix).parse() } catch (_: Exception) { 0.0 }
+                val prefix = source.removeSuffix("mod").trimEnd()
+                    .removeSuffix("+").removeSuffix("−").removeSuffix("-")
+                    .removeSuffix("×").removeSuffix("*").removeSuffix("÷").removeSuffix("/").trim()
+                stored = try {
+                    if (prefix.isBlank()) 0.0 else ArithmeticParser(prefix).parse().also { require(it.isFinite()) }
+                } catch (_: Exception) { 0.0 }
                 operation = trailingOperator
                 current = "0"
                 startNewNumber = true
@@ -1012,7 +1029,7 @@ class MainActivity : Activity() {
                 val trailingNumber = Regex("-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$").find(source)?.value
                 current = trailingNumber ?: "0"
                 startNewNumber = trailingNumber == null
-                stored = current.toDoubleOrNull() ?: 0.0
+                stored = current.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
             }
             equalsConfirmed = false
             return
