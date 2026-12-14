@@ -218,7 +218,8 @@ class MainActivity : Activity() {
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
-    private fun showScientificBinaryDialog(key:String) {        val field=EditText(this).apply { setText("2"); setTextColor(Color.WHITE); hint=if(key=="mod") "Second number" else "Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
+    private fun showScientificBinaryDialog(key:String) {
+        val field=EditText(this).apply { setText("2"); setTextColor(Color.WHITE); hint=if(key=="mod") "Second number" else "Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
         val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
         AlertDialog.Builder(this).setTitle(if(key=="mod") "Remainder" else "Power").setMessage("$current $key …")
             .setView(box).setPositiveButton("CALCULATE") { _,_ ->
@@ -447,7 +448,8 @@ class MainActivity : Activity() {
                     "√x" -> "√"
                     "sin⁻¹" -> "asin"
                     "cos⁻¹" -> "acos"
-                    "tan⁻¹" -> "atan"                    "abs" -> "|x|"
+                    "tan⁻¹" -> "atan"
+                    "abs" -> "|x|"
                     "n!" -> "x!"
                     "sin" -> if (secondFunctions) "asin" else if (hyperbolicFunctions) "sinh" else "sin"
                     "cos" -> if (secondFunctions) "acos" else if (hyperbolicFunctions) "cosh" else "cos"
@@ -550,7 +552,7 @@ class MainActivity : Activity() {
     }
     private fun confirmResult() {
         val trimmedExpression = expressionText.trimStart()
-        if (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("+") ||
+        if (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") || trimmedExpression.startsWith("+") ||
             expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") ||
             expressionText.contains("^") || expressionText.contains("mod") || expressionText.any { it.isLetter() }) {
             try {
@@ -693,7 +695,8 @@ class MainActivity : Activity() {
             if(position<input.length && input[position]=='^') { position++; left=Value(left.number.pow(unary().number)) }
             return left
         }
-        private fun factor():Value {            if(position>=input.length) throw IllegalArgumentException("Missing value")
+        private fun factor():Value {
+            if(position>=input.length) throw IllegalArgumentException("Missing value")
             if(input[position]=='+') { position++; return factor() }
             if(input[position]=='-') { position++; return Value(-factor().number) }
             if(input[position]=='(') {
