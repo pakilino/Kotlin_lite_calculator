@@ -121,6 +121,23 @@ class CalculatorRegressionTest {
         assertEquals("2 + 5!", replaceTrailingNumericOperand("2 + 5", "5", "5!"))
     }
 
+    @Test fun deleteRemovesMultiCharacterModOperatorAsOneToken() {
+        assertEquals("5", removeLastExpressionToken("5 mod "))
+        assertEquals("5 +", removeLastExpressionToken("5 + 2"))
+        assertEquals("5", removeLastExpressionToken("5 +"))
+        assertEquals("12.", removeLastExpressionToken("12.4"))
+    }
+
+    @Test fun absoluteValueFunctionWorksInsideExpressions() {
+        assertEquals(7.0, calculate("3+abs(-4)"), 1e-12)
+        assertEquals(4.0, calculate("abs(-4)"), 1e-12)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun incompleteScientificExpressionIsRejectedInsteadOfFallingBack() {
+        MainActivity.ArithmeticParser("5+").parse()
+    }
+
     @Test(expected = ArithmeticException::class)
     fun tangentAtNinetyDegreesIsRejected() {
         calculate("tan(90)")
