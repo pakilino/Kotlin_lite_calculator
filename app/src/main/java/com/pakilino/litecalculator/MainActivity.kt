@@ -596,11 +596,11 @@ class MainActivity : Activity() {
     private fun confirmResult() {
         if (equalsConfirmed) return
         val trimmedExpression = expressionText.trimStart()
-        if (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") || trimmedExpression.startsWith("+") ||
-            expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") ||
-            expressionText.contains("^") || expressionText.contains("mod") ||
-            (expressionText.contains("!") && !expressionText.trim().endsWith("!")) ||
-            expressionText.any { it.isLetter() }) {
+        val requiresParser = expressionText.contains("(") || expressionText.contains(")") ||
+            expressionText.contains("%") || expressionText.contains("^") || expressionText.contains("mod") ||
+            (operation == null && (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") ||
+                trimmedExpression.startsWith("+") || expressionText.any { it.isLetter() }))
+        if (requiresParser) {
             try {
                 val completed = completeOpenBrackets(expressionText.trim())
                 val result = ArithmeticParser(completed).parse()
