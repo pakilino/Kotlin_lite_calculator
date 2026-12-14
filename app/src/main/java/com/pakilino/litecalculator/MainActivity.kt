@@ -79,11 +79,14 @@ internal fun replaceTrailingNumericOperand(expression: String, currentValue: Str
 }
 
 internal fun exactFactorial(n: Int): BigInteger {
-    require(n in 0..10000)
+    require(n in 0..170)
     var result = BigInteger.ONE
     for (value in 2..n) result = result.multiply(BigInteger.valueOf(value.toLong()))
     return result
 }
+
+internal fun roundHalfAwayFromZero(value: Double): Double =
+    if (value >= 0.0) kotlin.math.floor(value + 0.5) else kotlin.math.ceil(value - 0.5)
 
 internal fun exactCombination(n: Int, r: Int): BigInteger {
     require(n >= 0 && r >= 0 && r <= n && n <= 10000)
@@ -311,33 +314,51 @@ class MainActivity : Activity() {
         afterInput()
     }
 
+    private fun currentExpressionValue(): Pair<String, Double> {
+        val source = expressionText.trim().ifEmpty { current.replace(",", "") }
+        val value = try { ArithmeticParser(source).parse() }
+        catch (_: Exception) { current.replace(",", "").toDoubleOrNull() ?: throw ArithmeticException("Invalid expression.") }
+        require(value.isFinite())
+        return source to value
+    }
+
+    private fun showCalculationError(message: String = "Check the entered values and make sure the operation is mathematically valid.") {
+        AlertDialog.Builder(this).setTitle("Calculation error").setMessage(message)
+            .setPositiveButton("OK", null).show().also { styleDialog(it) }
+    }
+
     private fun showExponentDialog() {
+        val (source, baseValue) = try { currentExpressionValue() } catch (_: Exception) { showCalculationError("Enter a valid expression first."); return }
+        val baseText = if (source.matches(Regex("[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)"))) source else "($source)"
         val field=EditText(this).apply { setText("3"); setTextColor(Color.WHITE); hint="Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
         val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
-        AlertDialog.Builder(this).setTitle("Scientific notation").setMessage("Multiply $current by 10 raised to the exponent.")
+        AlertDialog.Builder(this).setTitle("Scientific notation").setMessage("Multiply $baseText by 10 raised to the exponent.")
             .setView(box).setPositiveButton("APPLY") { _,_ ->
                 try {
-                    val baseText = current
-                    val baseValue = baseText.toDoubleOrNull() ?: throw ArithmeticException()
                     val exponent=field.text.toString().toInt()
                     require(exponent in -308..308)
                     val value=baseValue*10.0.pow(exponent)
                     require(value.isFinite())
                     commitDialogResult("$baseText × 10^$exponent", format(value), value.toBigDecimal())
-                } catch (_:Exception) { showBaseError() }
+                } catch (_:Exception) { showCalculationError("Enter an exponent from −308 to 308 and make sure the result is finite.") }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
     private fun showScientificBinaryDialog(key:String) {
+        val (source, a) = try { currentExpressionValue() } catch (_: Exception) { showCalculationError("Enter a valid expression first."); return }
+        val left = if (source.matches(Regex("[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)"))) source else "($source)"
         val field=EditText(this).apply { setText("2"); setTextColor(Color.WHITE); hint=if(key=="mod") "Second number" else "Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
         val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
-        AlertDialog.Builder(this).setTitle(if(key=="mod") "Remainder" else "Power").setMessage("$current $key …")
+        AlertDialog.Builder(this).setTitle(if(key=="mod") "Remainder" else "Power").setMessage("$left $key …")
             .setView(box).setPositiveButton("CALCULATE") { _,_ ->
-                try { val a=current.toDoubleOrNull() ?: throw ArithmeticException(); val b=field.text.toString().toDouble()
+                try {
+                    val b=field.text.toString().toDouble()
                     val result=if(key=="mod") { require(b!=0.0); a%b } else a.pow(b)
                     require(result.isFinite())
-                    commitDialogResult("$a $key $b", format(result), result.toBigDecimal())
-                } catch (_:Exception) { showBaseError() }
+                    commitDialogResult("$left $key $b", format(result), result.toBigDecimal())
+                } catch (_:Exception) {
+                    showCalculationError(if(key=="mod") "The second number must be valid and cannot be zero." else "Enter a valid exponent and make sure the result is finite.")
+                }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
@@ -356,16 +377,17 @@ class MainActivity : Activity() {
     }
 
     private fun showLogBaseDialog() {
-        val fields=baseDialogFields(listOf("Number","Logarithm base"),listOf(current,"2"))
+        val (source, value) = try { currentExpressionValue() } catch (_: Exception) { showCalculationError("Enter a valid expression first."); return }
+        val fields=baseDialogFields(listOf("Number","Logarithm base"),listOf(format(value),"2"))
         AlertDialog.Builder(this).setTitle("Logarithm with a chosen base").setView(fields.first)
             .setPositiveButton("CALCULATE") { _,_ ->
                 try {
-                    val value=fields.second[0].text.toString().toDouble()
+                    val number=fields.second[0].text.toString().toDouble()
                     val base=fields.second[1].text.toString().toDouble()
-                    require(value>0 && base>0 && base!=1.0)
-                    val result=ln(value)/ln(base)
-                    commitDialogResult("log base $base of $value", format(result), result.toBigDecimal())
-                } catch (_:Exception) { showBaseError() }
+                    require(number>0 && base>0 && base!=1.0)
+                    val result=ln(number)/ln(base)
+                    commitDialogResult("log base $base of $source", format(result), result.toBigDecimal())
+                } catch (_:Exception) { showCalculationError("The number and logarithm base must be positive, and the base cannot be 1.") }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
@@ -512,7 +534,7 @@ class MainActivity : Activity() {
             "(" -> { beginFresh(); expressionText += "("; current = "0"; startNewNumber = true }
             ")" -> { expressionText += ")"; startNewNumber = true }
             "AC" -> clear()
-            "DEL" -> if (equalsConfirmed) clear() else { delete(); if (expressionText.isNotEmpty()) expressionText = expressionText.dropLast(1) }
+            "DEL" -> if (equalsConfirmed) clear() else delete()
             "." -> { beginFresh(); decimal(); if (!expressionText.endsWith(".")) expressionText += "." }
             "%" -> { beginFresh(); if (expressionText.isNotBlank() && !expressionText.endsWith("%")) expressionText += "%"; startNewNumber = true; equalsConfirmed = false }
             "π","e" -> {
@@ -753,13 +775,13 @@ class MainActivity : Activity() {
                 val number = raw.toBigDecimalOrNull() ?: throw ArithmeticException()
                 require(number.stripTrailingZeros().scale() <= 0)
                 val n = number.toBigIntegerExact()
-                require(n >= BigInteger.ZERO && n <= BigInteger.valueOf(10000))
+                require(n >= BigInteger.ZERO && n <= BigInteger.valueOf(170))
                 val exact = exactFactorial(n.toInt())
                 val result = exact.toString()
                 current = result
                 lastAnswer = result
                 lastAnswerDecimal = BigDecimal(exact)
-                expressionText = "$raw!"
+                expressionText = replaceTrailingNumericOperand(expressionText, raw, "$raw!")
                 startNewNumber = true
                 equalsConfirmed = false
                 return
@@ -801,7 +823,7 @@ class MainActivity : Activity() {
                 }
                 "floor" -> floor(value)
                 "ceil" -> ceil(value)
-                "round" -> kotlin.math.round(value)
+                "round" -> roundHalfAwayFromZero(value)
                 else -> value
             }
             val cleanedResult = if (key in setOf("sin", "cos", "tan")) cleanTrigResult(result) else result
@@ -902,10 +924,13 @@ class MainActivity : Activity() {
                     "fourthroot" -> if(arg<0) throw ArithmeticException() else sqrt(sqrt(arg))
                     "ln" -> ln(arg); "log" -> log10(arg); "log2" -> ln(arg)/ln(2.0)
                     "abs" -> kotlin.math.abs(arg); "exp" -> kotlin.math.exp(arg); "tenpow" -> 10.0.pow(arg)
-                    "floor" -> floor(arg); "ceil" -> ceil(arg); "round" -> kotlin.math.round(arg)
+                    "floor" -> floor(arg); "ceil" -> ceil(arg); "round" -> roundHalfAwayFromZero(arg)
                     "square" -> arg*arg; "cube" -> arg*arg*arg
                     "recip" -> if(arg==0.0) throw ArithmeticException() else 1.0/arg
-                    "fact" -> { if(arg<0 || arg>170 || arg%1.0!=0.0) throw ArithmeticException(); (2..arg.toInt()).fold(1.0){a,n->a*n} }
+                    "fact" -> {
+                        if(arg<0 || arg>170 || arg%1.0!=0.0) throw ArithmeticException()
+                        exactFactorial(arg.toInt()).toDouble()
+                    }
                     else -> throw IllegalArgumentException("Unknown function")
                 }
                 if(!result.isFinite()) throw ArithmeticException()
@@ -925,9 +950,7 @@ class MainActivity : Activity() {
                 } else {
                     position++
                     if (v.number < 0.0 || v.number > 170.0 || v.number % 1.0 != 0.0) throw ArithmeticException()
-                    var exact = 1.0
-                    for (n in 2..v.number.toInt()) exact *= n.toDouble()
-                    v=Value(exact)
+                    v=Value(exactFactorial(v.number.toInt()).toDouble())
                 }
             }
             return v
@@ -943,6 +966,43 @@ class MainActivity : Activity() {
         } catch (_: Exception) { current="Error"; error=true }
     }
     private fun delete() {
+        if (expressionText.isNotEmpty()) {
+            val trimmed = expressionText.trimEnd()
+            expressionText = if (trimmed.isEmpty()) "" else trimmed.dropLast(1)
+            val source = expressionText.trim()
+            val trailingOperator = when {
+                source.endsWith("mod") -> "mod"
+                source.endsWith("+") -> "+"
+                source.endsWith("−") || source.endsWith("-") -> "−"
+                source.endsWith("×") || source.endsWith("*") -> "×"
+                source.endsWith("÷") || source.endsWith("/") -> "÷"
+                else -> null
+            }
+            if (trailingOperator != null) {
+                val prefix = source.removeSuffix("mod").trimEnd().removeSuffix("+").removeSuffix("−")
+                    .removeSuffix("-").removeSuffix("×").removeSuffix("*").removeSuffix("÷").removeSuffix("/").trim()
+                stored = try { if (prefix.isBlank()) 0.0 else ArithmeticParser(prefix).parse() } catch (_: Exception) { 0.0 }
+                operation = trailingOperator
+                current = "0"
+                startNewNumber = true
+                equalsConfirmed = false
+                return
+            }
+            operation = null
+            val parsed = try { ArithmeticParser(source).parse() } catch (_: Exception) { null }
+            if (parsed != null && parsed.isFinite()) {
+                current = format(parsed)
+                stored = parsed
+                startNewNumber = true
+            } else {
+                val trailingNumber = Regex("-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$").find(source)?.value
+                current = trailingNumber ?: "0"
+                startNewNumber = trailingNumber == null
+                stored = current.toDoubleOrNull() ?: 0.0
+            }
+            equalsConfirmed = false
+            return
+        }
         if (startNewNumber) return
         current=if (current.length<=1 || (current.length==2 && current.startsWith("-"))) "0" else current.dropLast(1)
         if (current.endsWith(".")) current=current.dropLast(1)
