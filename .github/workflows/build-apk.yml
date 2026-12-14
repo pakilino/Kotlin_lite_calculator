@@ -27,7 +27,19 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Prepare persistent release signing key
+        if: ${{ secrets.CALCULATOR_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CALCULATOR_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/calculator-release.jks"
+          echo "CALCULATOR_KEYSTORE_PATH=$RUNNER_TEMP/calculator-release.jks" >> "$GITHUB_ENV"
+
       - name: Run calculator regression tests and build APK
+        env:
+          CALCULATOR_KEYSTORE_PASSWORD: ${{ secrets.CALCULATOR_KEYSTORE_PASSWORD }}
+          CALCULATOR_KEY_ALIAS: ${{ secrets.CALCULATOR_KEY_ALIAS }}
+          CALCULATOR_KEY_PASSWORD: ${{ secrets.CALCULATOR_KEY_PASSWORD }}
         run: gradle testReleaseUnitTest assembleRelease --no-daemon
 
       - name: Upload installable APK
