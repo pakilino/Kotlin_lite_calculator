@@ -1,6 +1,8 @@
 package com.pakilino.litecalculator
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Test
 
 class CalculatorRegressionTest {
@@ -142,4 +144,56 @@ class CalculatorRegressionTest {
     fun tangentAtNinetyDegreesIsRejected() {
         calculate("tan(90)")
     }
+    @Test fun negativePercentagesRetainTheirPercentSemantics() {
+        assertEquals(180.0, calculate("200+-10%"), 1e-12)
+        assertEquals(180.0, calculate("200−10%"), 1e-12)
+    }
+
+    @Test fun scientificNotationDoesNotBreakEulerConstant() {
+        assertEquals(1000.0, calculate("1e3"), 1e-12)
+        assertEquals(0.0125, calculate("1.25E-2"), 1e-12)
+        assertEquals(2.0 * Math.E, calculate("2e"), 1e-12)
+    }
+
+    @Test fun trigSpecialAnglesAreExactWithoutErasingSmallRealValues() {
+        assertEquals(0.0, cosDegrees(90.0), 0.0)
+        assertEquals(0.0, sinDegrees(180.0), 0.0)
+        assertTrue(sinDegrees(1e-10) > 0.0)
+        assertEquals(0.0, tanDegrees(180.0), 0.0)
+    }
+
+    @Test(expected = ArithmeticException::class)
+    fun tangentHelperRejectsExactVerticalAngles() {
+        tanDegrees(90.0)
+    }
+
+    @Test fun scientificFunctionWrappingPreservesTheWholeLastOperand() {
+        assertEquals("abs(sqrt(9))", wrapTrailingOperand("sqrt(9)", "abs", "3"))
+        assertEquals("5 + abs(2)", wrapTrailingOperand("5 + 2", "abs", "2"))
+        assertEquals("abs((5+6))", wrapTrailingOperand("(5+6)", "abs", "11"))
+        assertEquals("2*abs(pi)", wrapTrailingOperand("2*pi", "abs", "3.14159"))
+        assertEquals("5 + fact(3!)", wrapTrailingOperand("5 + 3!", "fact", "6"))
+    }
+
+    @Test fun fivePointDerivativeAndAdaptiveIntegralRemainAccurate() {
+        assertEquals(405.0, numericalDerivative("x^5", 3.0), 1e-5)
+        assertEquals(1.0 / 3.0, numericalIntegral("x^2", 0.0, 1.0), 1e-10)
+        assertEquals(0.0, numericalIntegral("x^2", 2.0, 2.0), 0.0)
+    }
+
+    @Test fun atomicHistoryReplacementLeavesCompleteContents() {
+        val directory = File(System.getProperty("java.io.tmpdir"), "calculator-history-test-${System.nanoTime()}")
+        assertTrue(directory.mkdirs())
+        try {
+            val target = File(directory, "history.json")
+            target.writeText("old")
+            writeFileAtomically(target, "[{\\"result\\":\\"new\\"}]")
+            assertEquals("[{\\"result\\":\\"new\\"}]", target.readText())
+            assertEquals(false, File(directory, "history.json.tmp").exists())
+            assertEquals(false, File(directory, "history.json.bak").exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
