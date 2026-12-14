@@ -130,6 +130,23 @@ internal fun replaceTrailingNumericOperand(expression: String, currentValue: Str
     return if (expression.isBlank()) replacement else expression + replacement
 }
 
+internal fun writeFileAtomically(target: File, content: String) {
+    val parent = target.parentFile ?: throw IllegalArgumentException("Target file needs a parent directory")
+    if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("Could not create history directory")
+    val temporary = File(parent, target.name + ".tmp")
+    val backup = File(parent, target.name + ".bak")
+    temporary.writeText(content)
+    backup.delete()
+    if (target.exists()) target.copyTo(backup, overwrite = true)
+    if (target.exists() && !target.delete()) throw IllegalStateException("Could not replace history file")
+    if (!temporary.renameTo(target)) {
+        if (backup.exists()) backup.renameTo(target)
+        temporary.delete()
+        throw IllegalStateException("Could not commit history file")
+    }
+    backup.delete()
+}
+
 internal fun removeLastExpressionToken(expression: String): String {
     val source = expression.trimEnd()
     if (source.isEmpty()) return ""
@@ -174,17 +191,40 @@ internal fun numericalDerivative(function: String, x: Double): Double {
     return ((fm2 - 8.0 * fm1 + 8.0 * fp1 - fp2) / (12.0 * h)).also { require(it.isFinite()) }
 }
 
-internal fun numericalIntegral(function: String, lower: Double, upper: Double, intervals: Int = 1000): Double {
+internal fun numericalIntegral(function: String, lower: Double, upper: Double): Double {
     require(function.isNotBlank() && lower.isFinite() && upper.isFinite())
-    require(intervals >= 2 && intervals % 2 == 0)
-    val h = (upper - lower) / intervals
-    var sum = MainActivity.ArithmeticParser(function, lower).parse() +
-        MainActivity.ArithmeticParser(function, upper).parse()
-    for (i in 1 until intervals) {
-        val y = MainActivity.ArithmeticParser(function, lower + i * h).parse()
-        sum += (if (i % 2 == 0) 2.0 else 4.0) * y
+    if (lower == upper) return 0.0
+    val direction = if (upper > lower) 1.0 else -1.0
+    val a = minOf(lower, upper)
+    val b = maxOf(lower, upper)
+    fun f(x: Double): Double = MainActivity.ArithmeticParser(function, x).parse().also { require(it.isFinite()) }
+    fun adaptive(
+        left: Double, right: Double, fLeft: Double, fMiddle: Double, fRight: Double,
+        whole: Double, tolerance: Double, depth: Int
+    ): Double {
+        val middle = (left + right) / 2.0
+        val leftMiddle = (left + middle) / 2.0
+        val rightMiddle = (middle + right) / 2.0
+        val fLeftMiddle = f(leftMiddle)
+        val fRightMiddle = f(rightMiddle)
+        val leftArea = (middle - left) / 6.0 * (fLeft + 4.0 * fLeftMiddle + fMiddle)
+        val rightArea = (right - middle) / 6.0 * (fMiddle + 4.0 * fRightMiddle + fRight)
+        val refined = leftArea + rightArea
+        val difference = refined - whole
+        if (depth <= 0 || kotlin.math.abs(difference) <= 15.0 * tolerance) {
+            return refined + difference / 15.0
+        }
+        return adaptive(left, middle, fLeft, fLeftMiddle, fMiddle, leftArea, tolerance / 2.0, depth - 1) +
+            adaptive(middle, right, fMiddle, fRightMiddle, fRight, rightArea, tolerance / 2.0, depth - 1)
     }
-    return (sum * h / 3.0).also { require(it.isFinite()) }
+    val middle = (a + b) / 2.0
+    val fa = f(a)
+    val fm = f(middle)
+    val fb = f(b)
+    val initial = (b - a) / 6.0 * (fa + 4.0 * fm + fb)
+    val tolerance = 1e-10 * maxOf(1.0, kotlin.math.abs(initial))
+    val result = direction * adaptive(a, b, fa, fm, fb, initial, tolerance, 20)
+    return result.also { require(it.isFinite()) }
 }
 
 internal fun convertBaseValue(number: String, fromBase: Int, toBase: Int): BigInteger {
@@ -703,9 +743,14 @@ class MainActivity : Activity() {
                     startNewNumber = true
                     equalsConfirmed = false
                 } else if ((key == "+" || key == "−") && operation != null && startNewNumber) {
-                    expressionText = expressionText.trimEnd().removeSuffix("−").removeSuffix("+") + key
-                    operation = key
-                    current = if (key == "−") "-0" else "0"
+                    if (key == "+") {
+                        expressionText = expressionText.trimEnd().removeSuffix("−").removeSuffix("+").trimEnd() + " +"
+                        operation = "+"
+                        current = "0"
+                    } else {
+                        expressionText = expressionText.trimEnd() + " −"
+                        current = "-0"
+                    }
                     startNewNumber = true
                     equalsConfirmed = false
                 } else {
@@ -1171,16 +1216,7 @@ class MainActivity : Activity() {
         try {
             val a=JSONArray()
             history.forEach { e -> a.put(JSONObject().apply { put("expression",e.expression); put("result",e.result); put("time",e.time); put("label",e.label) }) }
-            val temporary = File(filesDir, historyFile.name + ".tmp")
-            val backup = File(filesDir, historyFile.name + ".bak")
-            temporary.writeText(a.toString())
-            if (historyFile.exists()) historyFile.copyTo(backup, overwrite = true)
-            if (historyFile.exists() && !historyFile.delete()) throw IllegalStateException("Could not replace history file")
-            if (!temporary.renameTo(historyFile)) {
-                if (backup.exists()) backup.renameTo(historyFile)
-                throw IllegalStateException("Could not commit history file")
-            }
-            backup.delete()
+            writeFileAtomically(historyFile, a.toString())
         } catch (_:Exception) {}
     }
 
