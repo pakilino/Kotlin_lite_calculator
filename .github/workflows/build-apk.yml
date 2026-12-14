@@ -27,8 +27,8 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build APK
-        run: gradle assembleRelease --no-daemon
+      - name: Run calculator regression tests and build APK
+        run: gradle testReleaseUnitTest assembleRelease --no-daemon
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
