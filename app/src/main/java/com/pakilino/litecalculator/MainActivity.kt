@@ -391,13 +391,26 @@ class MainActivity : Activity() {
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
 
-    private fun showCalculusDialog(integral:Boolean) {
-        val labels=if(integral) listOf("Function in x (e.g. x^2)","Lower limit","Upper limit")
-            else listOf("Function in x (e.g. x^2)","Evaluate at x")
-        val defaults=if(integral) listOf("x^2","0","1") else listOf("x^2","2")
+    private fun showCalculusDialog(integral:Boolean, boundedIntegral:Boolean = true) {
+        val labels=when {
+            !integral -> listOf("Function in x (e.g. x^2)","Evaluate at x")
+            boundedIntegral -> listOf("Function in x (e.g. x^2)","Lower limit","Upper limit")
+            else -> listOf("Function in x (e.g. x^2)","Upper limit (lower limit is 0)")
+        }
+        val defaults=when {
+            !integral -> listOf("x^2","2")
+            boundedIntegral -> listOf("x^2","0","1")
+            else -> listOf("x^2","1")
+        }
         val fields=baseDialogFields(labels,defaults)
-        AlertDialog.Builder(this).setTitle(if(integral) "Numerical integration" else "Numerical derivative")
-            .setMessage("Use x, +, −, ×, ÷, powers and parentheses.")
+        val title = when {
+            !integral -> "Numerical derivative"
+            boundedIntegral -> "Definite numerical integration"
+            else -> "Numerical integration from zero"
+        }
+        AlertDialog.Builder(this).setTitle(title)
+            .setMessage(if (integral && !boundedIntegral) "Calculates the integral from 0 to the upper limit. Use x, +, −, ×, ÷, powers and parentheses."
+                else "Use x, +, −, ×, ÷, powers and parentheses.")
             .setView(fields.first)
             .setPositiveButton("CALCULATE") { _,_ ->
                 try {
@@ -405,8 +418,8 @@ class MainActivity : Activity() {
                     require(function.isNotEmpty())
                     val result:Double
                     if(integral) {
-                        val a=fields.second[1].text.toString().toDouble()
-                        val b=fields.second[2].text.toString().toDouble()
+                        val a=if (boundedIntegral) fields.second[1].text.toString().toDouble() else 0.0
+                        val b=fields.second[if (boundedIntegral) 2 else 1].text.toString().toDouble()
                         require(a.isFinite() && b.isFinite())
                         result = numericalIntegral(function, a, b)
                         expressionText="∫[$a,$b] $function dx"
@@ -528,7 +541,8 @@ class MainActivity : Activity() {
                 return
             }
             "d/dx" -> { showCalculusDialog(false); return }
-            "∫","∫ₐᵇ" -> { showCalculusDialog(true); return }
+            "∫" -> { showCalculusDialog(true, false); return }
+            "∫ₐᵇ" -> { showCalculusDialog(true, true); return }
             "EXP" -> { showExponentDialog(); return }
             "," -> { expressionText += ","; afterInput(); return }
             "(" -> { beginFresh(); expressionText += "("; current = "0"; startNewNumber = true }
