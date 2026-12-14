@@ -75,7 +75,6 @@ class MainActivity : Activity() {
     private var boundaryLevel = 2
     private var buttonFontSize = 25
     private var displayFontSize = 40
-    private var requireEqualsConfirmation = true
     private var copyPasteEnabled = true
     private var scientificMode = false
     private var secondFunctions = false
@@ -83,6 +82,7 @@ class MainActivity : Activity() {
     private var secondButton: Button? = null
     private var hypButton: Button? = null
     private var lastAnswer = "0"
+    private var lastAnswerDecimal: BigDecimal? = BigDecimal.ZERO
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,7 +105,6 @@ class MainActivity : Activity() {
         boundaryLevel = prefs.getInt("boundaryLevel", 2).coerceIn(1, 3)
         buttonFontSize = prefs.getInt("buttonFontSize", 25).coerceIn(18, 36)
         displayFontSize = prefs.getInt("displayFontSize", 40).coerceIn(28, 52)
-        requireEqualsConfirmation = prefs.getBoolean("requireEqualsConfirmation", true)
         copyPasteEnabled = prefs.getBoolean("copyPasteEnabled", true)
         scientificMode = prefs.getBoolean("scientificMode", false)
     }
@@ -120,7 +119,6 @@ class MainActivity : Activity() {
             .putInt("boundaryLevel", boundaryLevel)
             .putInt("buttonFontSize", buttonFontSize)
             .putInt("displayFontSize", displayFontSize)
-            .putBoolean("requireEqualsConfirmation", requireEqualsConfirmation)
             .putBoolean("copyPasteEnabled", copyPasteEnabled)
             .putBoolean("scientificMode", scientificMode).apply()
     }
@@ -168,7 +166,7 @@ class MainActivity : Activity() {
             listOf("","","","","→"),
             listOf("2nd","HYP","sin","cos","tan"),
             listOf("log","ln","x²","√x","nCr"),
-            listOf("x^y","n!","EXP",","),
+            listOf("x^y","n!","EXP","floor","ceil"),
             listOf("π","e","mod","abs","logₐ"),
             listOf("Ans","sin⁻¹","cos⁻¹","tan⁻¹","1/x"),
             listOf("round","d/dx","∫","∫ₐᵇ","xⁿ"),
@@ -206,14 +204,32 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun commitDialogResult(expression: String, result: String, decimalValue: BigDecimal? = result.toBigDecimalOrNull()) {
+        expressionText = expression
+        current = result
+        lastAnswer = result
+        lastAnswerDecimal = decimalValue
+        stored = decimalValue?.toDouble() ?: result.toDoubleOrNull() ?: 0.0
+        operation = null
+        startNewNumber = true
+        equalsConfirmed = true
+        addHistory(expression, result)
+        afterInput()
+    }
+
     private fun showExponentDialog() {
         val field=EditText(this).apply { setText("3"); setTextColor(Color.WHITE); hint="Exponent"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED; background=outlinedBlackBackground() }
         val box=LinearLayout(this).apply { setPadding(dp(20),dp(8),dp(20),dp(4)); addView(field,LinearLayout.LayoutParams(-1,dp(52))) }
         AlertDialog.Builder(this).setTitle("Scientific notation").setMessage("Multiply $current by 10 raised to the exponent.")
             .setView(box).setPositiveButton("APPLY") { _,_ ->
-                try { val exponent=field.text.toString().toInt(); require(exponent in -308..308)
-                    val value=(current.toDoubleOrNull() ?: throw ArithmeticException())*10.0.pow(exponent)
-                    require(value.isFinite()); current=format(value); lastAnswer=current; expressionText="$current × 10^$exponent"; startNewNumber=true; afterInput()
+                try {
+                    val baseText = current
+                    val baseValue = baseText.toDoubleOrNull() ?: throw ArithmeticException()
+                    val exponent=field.text.toString().toInt()
+                    require(exponent in -308..308)
+                    val value=baseValue*10.0.pow(exponent)
+                    require(value.isFinite())
+                    commitDialogResult("$baseText × 10^$exponent", format(value), value.toBigDecimal())
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
@@ -225,7 +241,8 @@ class MainActivity : Activity() {
             .setView(box).setPositiveButton("CALCULATE") { _,_ ->
                 try { val a=current.toDoubleOrNull() ?: throw ArithmeticException(); val b=field.text.toString().toDouble()
                     val result=if(key=="mod") { require(b!=0.0); a%b } else a.pow(b)
-                    require(result.isFinite()); expressionText="$a $key $b"; current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
+                    require(result.isFinite())
+                    commitDialogResult("$a $key $b", format(result), result.toBigDecimal())
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
@@ -241,10 +258,7 @@ class MainActivity : Activity() {
                     val k=minOf(r,n-r)
                     var result=BigInteger.ONE
                     for(i in 1..k) result=result.multiply(BigInteger.valueOf((n-k+i).toLong())).divide(BigInteger.valueOf(i.toLong()))
-                    expressionText="$n nCr $r"
-                    current=result.toString()
-                    lastAnswer=current
-                    startNewNumber=true; equalsConfirmed=true; afterInput()
+                    commitDialogResult("$n nCr $r", result.toString(), BigDecimal(result))
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
@@ -258,8 +272,7 @@ class MainActivity : Activity() {
                     val base=fields.second[1].text.toString().toDouble()
                     require(value>0 && base>0 && base!=1.0)
                     val result=ln(value)/ln(base)
-                    expressionText="log base $base of $value"
-                    current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
+                    commitDialogResult("log base $base of $value", format(result), result.toBigDecimal())
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
@@ -298,7 +311,7 @@ class MainActivity : Activity() {
                         result=(right-left)/(2*h)
                         expressionText="d/dx($function) at x=$x"
                     }
-                    current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
+                    commitDialogResult(expressionText, format(result), result.toBigDecimal())
                 } catch (_:Exception) {
                     AlertDialog.Builder(this).setTitle("Calculation error")
                         .setMessage("Check the function and input values. The function must be valid over the selected interval.")
@@ -319,12 +332,7 @@ class MainActivity : Activity() {
                     require(from in 2..36 && to in 2..36)
                     val value = BigInteger(number, from)
                     val answer = value.toString(to).uppercase(Locale.ROOT)
-                    expressionText = "$number (base $from) → (base $to)"
-                    current = answer
-                    lastAnswer = current
-                    startNewNumber = true
-                    equalsConfirmed = true
-                    afterInput()
+                    commitDialogResult("$number (base $from) → (base $to)", answer, BigDecimal(value))
                 } catch (_: Exception) {
                     showBaseError()
                 }
@@ -361,12 +369,7 @@ class MainActivity : Activity() {
                         }
                     }
                     val answer = result.toString(outBase).uppercase(Locale.ROOT)
-                    expressionText = "$aText (base $aBase) $symbol $bText (base $bBase)"
-                    current = answer
-                    lastAnswer = current
-                    startNewNumber = true
-                    equalsConfirmed = true
-                    afterInput()
+                    commitDialogResult("$aText (base $aBase) $symbol $bText (base $bBase)", answer, BigDecimal(result))
                 } catch (_: Exception) {
                     showBaseError()
                 }
@@ -421,7 +424,17 @@ class MainActivity : Activity() {
             "nCr" -> { showCombinationDialog(); return }
             "logₐ" -> { showLogBaseDialog(); return }
             "x^y","xⁿ","mod" -> { showScientificBinaryDialog(key); return }
-            "Ans" -> { current=lastAnswer; expressionText="Ans"; startNewNumber=true; afterInput(); return }
+            "Ans" -> {
+                val recalled = lastAnswerDecimal?.stripTrailingZeros()?.toPlainString() ?: lastAnswer
+                current = recalled
+                expressionText = recalled
+                stored = recalled.toDoubleOrNull() ?: 0.0
+                operation = null
+                startNewNumber = true
+                equalsConfirmed = false
+                afterInput()
+                return
+            }
             "d/dx" -> { showCalculusDialog(false); return }
             "∫","∫ₐᵇ" -> { showCalculusDialog(true); return }
             "EXP" -> { showExponentDialog(); return }
@@ -435,6 +448,8 @@ class MainActivity : Activity() {
             "π","e" -> {
                 beginFresh()
                 current = format(if (key == "π") Math.PI else Math.E)
+                lastAnswer = current
+                lastAnswerDecimal = current.toBigDecimalOrNull()
                 startNewNumber = true
                 expressionText = key
                 afterInput()
@@ -451,9 +466,9 @@ class MainActivity : Activity() {
                     "tan⁻¹" -> "atan"
                     "abs" -> "|x|"
                     "n!" -> "x!"
-                    "sin" -> if (secondFunctions) "asin" else if (hyperbolicFunctions) "sinh" else "sin"
-                    "cos" -> if (secondFunctions) "acos" else if (hyperbolicFunctions) "cosh" else "cos"
-                    "tan" -> if (secondFunctions) "atan" else if (hyperbolicFunctions) "tanh" else "tan"
+                    "sin" -> if (secondFunctions && hyperbolicFunctions) "asinh" else if (secondFunctions) "asin" else if (hyperbolicFunctions) "sinh" else "sin"
+                    "cos" -> if (secondFunctions && hyperbolicFunctions) "acosh" else if (secondFunctions) "acos" else if (hyperbolicFunctions) "cosh" else "cos"
+                    "tan" -> if (secondFunctions && hyperbolicFunctions) "atanh" else if (secondFunctions) "atan" else if (hyperbolicFunctions) "tanh" else "tan"
                     "log" -> if (secondFunctions) "10ˣ" else "log"
                     "ln" -> if (secondFunctions) "eˣ" else "ln"
                     "x²" -> if (secondFunctions) "x³" else "x²"
@@ -477,9 +492,13 @@ class MainActivity : Activity() {
             "+","−","×","÷","x^y","xⁿ","mod" -> {
                 if ((key == "+" || key == "−") && expressionText.isBlank() &&
                     operation == null && (current == "0" || startNewNumber)) {
-                    // A leading sign is unary, not a binary operation.
                     expressionText = key
-                    current = "0"
+                    current = if (key == "−") "-0" else "0"
+                    startNewNumber = true
+                    equalsConfirmed = false
+                } else if ((key == "+" || key == "−") && operation != null && startNewNumber) {
+                    expressionText = expressionText.trimEnd() + key
+                    current = if (key == "−") "-0" else "0"
                     startNewNumber = true
                     equalsConfirmed = false
                 } else {
@@ -529,8 +548,20 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
         refresh()
     }
-    private fun digit(v: String) { current = if (startNewNumber || current == "0") v else current+v; startNewNumber = false }
-    private fun decimal() { if (startNewNumber) { current="0."; startNewNumber=false } else if (!current.contains(".")) current += "." }
+    private fun digit(v: String) {
+        current = when {
+            startNewNumber && current == "-0" -> "-$v"
+            startNewNumber || current == "0" -> v
+            else -> current + v
+        }
+        startNewNumber = false
+    }
+    private fun decimal() {
+        if (startNewNumber) {
+            current = if (current == "-0") "-0." else "0."
+            startNewNumber = false
+        } else if (!current.contains(".")) current += "."
+    }
     private fun chooseOperation(op: String) {
         val value = current.toDoubleOrNull() ?: return
         if (operation != null && !startNewNumber) {
@@ -561,6 +592,7 @@ class MainActivity : Activity() {
                 val saved = completed
                 current = format(result)
                 lastAnswer = current
+                lastAnswerDecimal = result.toBigDecimal()
                 stored = result
                 operation = null
                 startNewNumber = true
@@ -583,13 +615,31 @@ class MainActivity : Activity() {
         val result=evaluate(stored,second,op)
         if (result==null) { current="Error"; error=true; return }
         val saved=expressionText.trim()
-        current=format(result); lastAnswer=current; stored=result; operation=null; startNewNumber=true
+        current=format(result); lastAnswer=current; lastAnswerDecimal=result.toBigDecimal(); stored=result; operation=null; startNewNumber=true
         expressionText=saved+" ="
         if (!equalsConfirmed) addHistory(saved,current)
         equalsConfirmed=true
     }
     private fun applyScientific(key: String) {
         try {
+            if (key == "x!") {
+                val raw = current.replace(",", "")
+                val number = raw.toBigDecimalOrNull() ?: throw ArithmeticException()
+                require(number.stripTrailingZeros().scale() <= 0)
+                val n = number.toBigIntegerExact()
+                require(n >= BigInteger.ZERO && n <= BigInteger.valueOf(10000))
+                var exact = BigInteger.ONE
+                var i = BigInteger.TWO
+                while (i <= n) { exact = exact.multiply(i); i = i.add(BigInteger.ONE) }
+                val result = exact.toString()
+                current = result
+                lastAnswer = result
+                lastAnswerDecimal = BigDecimal(exact)
+                expressionText = "$raw!"
+                startNewNumber = true
+                equalsConfirmed = false
+                return
+            }
             val value = current.toDoubleOrNull() ?: return
             val result = when (key) {
                 "√" -> if (value < 0.0) throw ArithmeticException() else sqrt(value)
@@ -633,6 +683,7 @@ class MainActivity : Activity() {
             val cleanedResult = if (key in setOf("sin", "cos", "tan")) cleanTrigResult(result) else result
             current = format(cleanedResult)
             lastAnswer = current
+            lastAnswerDecimal = current.toBigDecimalOrNull()
             val parserFunction = when (key) {
                 "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
                 "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
@@ -674,7 +725,7 @@ class MainActivity : Activity() {
             while(position<input.length) {
                 val c=input[position]
                 val isMod=input.startsWith("mod",position)
-                val implicit=c=='(' || c=='x' || c=='X' || c.isDigit() || c=='p' || c=='π'
+                val implicit=c=='(' || c=='x' || c=='X' || c.isDigit() || c.isLetter() || c=='π'
                 if(c=='*' || c=='/' || isMod || implicit) {
                     if(c=='*' || c=='/') position++ else if(isMod) position+=3
                     val right=unary()
@@ -742,14 +793,29 @@ class MainActivity : Activity() {
         }
         private fun postfix(v0:Value):Value {
             var v=v0
-            while(position<input.length && input[position]=='%') { position++; v=Value(v.number/100.0,true) }
+            while(position<input.length && (input[position]=='%' || input[position]=='!')) {
+                if (input[position]=='%') {
+                    position++
+                    v=Value(v.number/100.0,true)
+                } else {
+                    position++
+                    if (v.number < 0.0 || v.number > 170.0 || v.number % 1.0 != 0.0) throw ArithmeticException()
+                    var exact = 1.0
+                    for (n in 2..v.number.toInt()) exact *= n.toDouble()
+                    v=Value(exact)
+                }
+            }
             return v
         }
     }
 
     private fun unary(action:(Double)->Double) {
-        try { current=format(action(current.toDoubleOrNull() ?: return)); startNewNumber=true }
-        catch (_: Exception) { current="Error"; error=true }
+        try {
+            current=format(action(current.toDoubleOrNull() ?: return))
+            lastAnswer=current
+            lastAnswerDecimal=current.toBigDecimalOrNull()
+            startNewNumber=true
+        } catch (_: Exception) { current="Error"; error=true }
     }
     private fun delete() {
         if (startNewNumber) return
@@ -888,7 +954,6 @@ class MainActivity : Activity() {
         settingSwitch(body,"Automatic calculation",autoCalculate) { autoCalculate=it; saveSettings(); refresh() }
         settingSwitch(body,"Thousands separators",thousandsSeparators) { thousandsSeparators=it; saveSettings(); refresh() }
         settingSwitch(body,"Long-press zero shortcuts",longPressZeros) { longPressZeros=it; saveSettings() }
-        settingValue(body,"Result confirmation","Press = to keep the calculated answer") {}
         settingValue(body,"Decimal precision","Automatic (up to 12 significant digits)") {}
         heading(body,"DISPLAY")
         settingSwitch(body,"Copy and paste",copyPasteEnabled) { copyPasteEnabled=it; saveSettings(); buildCalculator() }
