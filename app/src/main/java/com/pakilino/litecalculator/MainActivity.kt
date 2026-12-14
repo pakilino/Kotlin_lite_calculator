@@ -585,7 +585,9 @@ class MainActivity : Activity() {
         val trimmedExpression = expressionText.trimStart()
         if (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") || trimmedExpression.startsWith("+") ||
             expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") ||
-            expressionText.contains("^") || expressionText.contains("mod") || expressionText.any { it.isLetter() }) {
+            expressionText.contains("^") || expressionText.contains("mod") ||
+            (expressionText.contains("!") && !expressionText.trim().endsWith("!")) ||
+            expressionText.any { it.isLetter() }) {
             try {
                 val completed = completeOpenBrackets(expressionText.trim())
                 val result = ArithmeticParser(completed).parse()
@@ -629,7 +631,7 @@ class MainActivity : Activity() {
                 val n = number.toBigIntegerExact()
                 require(n >= BigInteger.ZERO && n <= BigInteger.valueOf(10000))
                 var exact = BigInteger.ONE
-                var i = BigInteger.TWO
+                var i = BigInteger.valueOf(2L)
                 while (i <= n) { exact = exact.multiply(i); i = i.add(BigInteger.ONE) }
                 val result = exact.toString()
                 current = result
