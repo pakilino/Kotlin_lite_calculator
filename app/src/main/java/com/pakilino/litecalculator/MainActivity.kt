@@ -45,6 +45,9 @@ import kotlin.math.atan
 import kotlin.math.floor
 import kotlin.math.ceil
 
+private fun cleanTrigResult(value: Double): Double =
+    if (kotlin.math.abs(value) < 1e-12) 0.0 else value
+
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
@@ -602,7 +605,8 @@ class MainActivity : Activity() {
                 "round" -> kotlin.math.round(value)
                 else -> value
             }
-            current = format(result)
+            val cleanedResult = if (key in setOf("sin", "cos", "tan")) cleanTrigResult(result) else result
+            current = format(cleanedResult)
             lastAnswer = current
             expressionText = key + "(" + expressionText.ifBlank { format(value) } + ")"
             startNewNumber = true
@@ -677,7 +681,7 @@ class MainActivity : Activity() {
                 if(position>=input.length || input[position]!=')') throw IllegalArgumentException("Missing )")
                 position++
                 val result=when(name) {
-                    "sin" -> sin(Math.toRadians(arg)); "cos" -> cos(Math.toRadians(arg)); "tan" -> tan(Math.toRadians(arg))
+                    "sin" -> cleanTrigResult(sin(Math.toRadians(arg))); "cos" -> cleanTrigResult(cos(Math.toRadians(arg))); "tan" -> cleanTrigResult(tan(Math.toRadians(arg)))
                     "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
                     "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
                     "asinh" -> ln(arg + sqrt(arg*arg+1.0)); "acosh" -> if(arg<1) throw ArithmeticException() else ln(arg+sqrt(arg*arg-1.0))
