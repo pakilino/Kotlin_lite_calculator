@@ -68,6 +68,38 @@ internal fun exactFactorial(n: Int): BigInteger {
     return result
 }
 
+internal fun exactCombination(n: Int, r: Int): BigInteger {
+    require(n >= 0 && r >= 0 && r <= n && n <= 10000)
+    val k = minOf(r, n - r)
+    var result = BigInteger.ONE
+    for (i in 1..k) {
+        result = result.multiply(BigInteger.valueOf((n - k + i).toLong()))
+            .divide(BigInteger.valueOf(i.toLong()))
+    }
+    return result
+}
+
+internal fun numericalDerivative(function: String, x: Double): Double {
+    require(x.isFinite() && function.isNotBlank())
+    val h = maxOf(1e-5, kotlin.math.abs(x) * 1e-5)
+    val left = MainActivity.ArithmeticParser(function, x - h).parse()
+    val right = MainActivity.ArithmeticParser(function, x + h).parse()
+    return ((right - left) / (2.0 * h)).also { require(it.isFinite()) }
+}
+
+internal fun numericalIntegral(function: String, lower: Double, upper: Double, intervals: Int = 1000): Double {
+    require(function.isNotBlank() && lower.isFinite() && upper.isFinite())
+    require(intervals >= 2 && intervals % 2 == 0)
+    val h = (upper - lower) / intervals
+    var sum = MainActivity.ArithmeticParser(function, lower).parse() +
+        MainActivity.ArithmeticParser(function, upper).parse()
+    for (i in 1 until intervals) {
+        val y = MainActivity.ArithmeticParser(function, lower + i * h).parse()
+        sum += (if (i % 2 == 0) 2.0 else 4.0) * y
+    }
+    return (sum * h / 3.0).also { require(it.isFinite()) }
+}
+
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
@@ -275,9 +307,7 @@ class MainActivity : Activity() {
                     val n=fields.second[0].text.toString().toInt()
                     val r=fields.second[1].text.toString().toInt()
                     require(n>=0 && r>=0 && r<=n && n<=10000)
-                    val k=minOf(r,n-r)
-                    var result=BigInteger.ONE
-                    for(i in 1..k) result=result.multiply(BigInteger.valueOf((n-k+i).toLong())).divide(BigInteger.valueOf(i.toLong()))
+                    val result = exactCombination(n, r)
                     commitDialogResult("$n nCr $r", result.toString(), BigDecimal(result))
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
@@ -314,21 +344,11 @@ class MainActivity : Activity() {
                         val a=fields.second[1].text.toString().toDouble()
                         val b=fields.second[2].text.toString().toDouble()
                         require(a.isFinite() && b.isFinite())
-                        val intervals=1000
-                        val h=(b-a)/intervals
-                        var sum=ArithmeticParser(function,a).parse()+ArithmeticParser(function,b).parse()
-                        for(i in 1 until intervals) {
-                            val y=ArithmeticParser(function,a+i*h).parse()
-                            sum+=(if(i%2==0) 2.0 else 4.0)*y
-                        }
-                        result=sum*h/3.0
+                        result = numericalIntegral(function, a, b)
                         expressionText="∫[$a,$b] $function dx"
                     } else {
                         val x=fields.second[1].text.toString().toDouble()
-                        val h=maxOf(1e-5, kotlin.math.abs(x)*1e-5)
-                        val left=ArithmeticParser(function,x-h).parse()
-                        val right=ArithmeticParser(function,x+h).parse()
-                        result=(right-left)/(2*h)
+                        result = numericalDerivative(function, x)
                         expressionText="d/dx($function) at x=$x"
                     }
                     commitDialogResult(expressionText, format(result), result.toBigDecimal())
