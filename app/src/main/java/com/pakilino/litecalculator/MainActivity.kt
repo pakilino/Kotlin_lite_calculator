@@ -242,6 +242,7 @@ class MainActivity : Activity() {
                     for(i in 1..k) result=result.multiply(BigInteger.valueOf((n-k+i).toLong())).divide(BigInteger.valueOf(i.toLong()))
                     expressionText="$n nCr $r"
                     current=result.toString()
+                    lastAnswer=current
                     startNewNumber=true; equalsConfirmed=true; afterInput()
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
@@ -257,7 +258,7 @@ class MainActivity : Activity() {
                     require(value>0 && base>0 && base!=1.0)
                     val result=ln(value)/ln(base)
                     expressionText="log base $base of $value"
-                    current=format(result); startNewNumber=true; equalsConfirmed=true; afterInput()
+                    current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
                 } catch (_:Exception) { showBaseError() }
             }.setNegativeButton("CANCEL",null).show().also { styleDialog(it) }
     }
@@ -296,7 +297,7 @@ class MainActivity : Activity() {
                         result=(right-left)/(2*h)
                         expressionText="d/dx($function) at x=$x"
                     }
-                    current=format(result); startNewNumber=true; equalsConfirmed=true; afterInput()
+                    current=format(result); lastAnswer=current; startNewNumber=true; equalsConfirmed=true; afterInput()
                 } catch (_:Exception) {
                     AlertDialog.Builder(this).setTitle("Calculation error")
                         .setMessage("Check the function and input values. The function must be valid over the selected interval.")
@@ -319,6 +320,7 @@ class MainActivity : Activity() {
                     val answer = value.toString(to).uppercase(Locale.ROOT)
                     expressionText = "$number (base $from) → (base $to)"
                     current = answer
+                    lastAnswer = current
                     startNewNumber = true
                     equalsConfirmed = true
                     afterInput()
@@ -360,6 +362,7 @@ class MainActivity : Activity() {
                     val answer = result.toString(outBase).uppercase(Locale.ROOT)
                     expressionText = "$aText (base $aBase) $symbol $bText (base $bBase)"
                     current = answer
+                    lastAnswer = current
                     startNewNumber = true
                     equalsConfirmed = true
                     afterInput()
@@ -576,7 +579,11 @@ class MainActivity : Activity() {
                 "⁴√" -> if (value < 0.0) throw ArithmeticException() else sqrt(sqrt(value))
                 "sin" -> sin(Math.toRadians(value))
                 "cos" -> cos(Math.toRadians(value))
-                "tan" -> tan(Math.toRadians(value))
+                "tan" -> {
+                    val radians = Math.toRadians(value)
+                    if (kotlin.math.abs(cos(radians)) < 1e-12) throw ArithmeticException()
+                    tan(radians)
+                }
                 "asin" -> Math.toDegrees(asin(value))
                 "acos" -> Math.toDegrees(acos(value))
                 "atan" -> Math.toDegrees(atan(value))
@@ -608,7 +615,13 @@ class MainActivity : Activity() {
             val cleanedResult = if (key in setOf("sin", "cos", "tan")) cleanTrigResult(result) else result
             current = format(cleanedResult)
             lastAnswer = current
-            expressionText = key + "(" + expressionText.ifBlank { format(value) } + ")"
+            val parserFunction = when (key) {
+                "√" -> "sqrt"; "∛" -> "cbrt"; "⁴√" -> "fourthroot"
+                "10ˣ" -> "tenpow"; "eˣ" -> "exp"; "x²" -> "square"; "x³" -> "cube"
+                "1/x" -> "recip"; "|x|" -> "abs"; "x!" -> "fact"; "log₂" -> "log2"
+                else -> key
+            }
+            expressionText = parserFunction + "(" + format(value) + ")"
             startNewNumber = true
             equalsConfirmed = false
         } catch (_: Exception) {
@@ -618,7 +631,7 @@ class MainActivity : Activity() {
     }
 
     private class ArithmeticParser(source: String, private val xValue: Double = 0.0) {
-        private val input=source.replace(",","").replace(" ","").replace("=","").replace("−","-").replace("×","*").replace("÷","/")
+        private val input=source.replace(",","").replace(" ","").replace("=","").replace("−","-").replace("×","*").replace("÷","/").replace("π","pi")
         private var position=0
         private data class Value(val number:Double,val percent:Boolean=false)
         fun parse():Double {
@@ -643,7 +656,7 @@ class MainActivity : Activity() {
             while(position<input.length) {
                 val c=input[position]
                 val isMod=input.startsWith("mod",position)
-                val implicit=c=='(' || c.isDigit()
+                val implicit=c=='(' || c=='x' || c=='X' || c.isDigit() || c=='p' || c=='π'
                 if(c=='*' || c=='/' || isMod || implicit) {
                     if(c=='*' || c=='/') position++ else if(isMod) position+=3
                     val right=power()
@@ -655,9 +668,14 @@ class MainActivity : Activity() {
             return left
         }
         private fun power():Value {
-            var v=factor()
-            if(position<input.length && input[position]=='^') { position++; v=Value(v.number.pow(power().number)) }
-            return v
+            var left=unary()
+            if(position<input.length && input[position]=='^') { position++; left=Value(left.number.pow(power().number)) }
+            return left
+        }
+        private fun unary():Value {
+            if(position<input.length && input[position]=='+') { position++; return unary() }
+            if(position<input.length && input[position]=='-') { position++; return Value(-unary().number) }
+            return factor()
         }
         private fun factor():Value {
             if(position>=input.length) throw IllegalArgumentException("Missing value")
@@ -681,13 +699,19 @@ class MainActivity : Activity() {
                 if(position>=input.length || input[position]!=')') throw IllegalArgumentException("Missing )")
                 position++
                 val result=when(name) {
-                    "sin" -> cleanTrigResult(sin(Math.toRadians(arg))); "cos" -> cleanTrigResult(cos(Math.toRadians(arg))); "tan" -> cleanTrigResult(tan(Math.toRadians(arg)))
+                    "sin" -> cleanTrigResult(sin(Math.toRadians(arg))); "cos" -> cleanTrigResult(cos(Math.toRadians(arg))); "tan" -> { val radians=Math.toRadians(arg); if(kotlin.math.abs(cos(radians))<1e-12) throw ArithmeticException(); cleanTrigResult(tan(radians)) }
                     "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
                     "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
                     "asinh" -> ln(arg + sqrt(arg*arg+1.0)); "acosh" -> if(arg<1) throw ArithmeticException() else ln(arg+sqrt(arg*arg-1.0))
                     "atanh" -> if(arg<=-1 || arg>=1) throw ArithmeticException() else 0.5*ln((1+arg)/(1-arg))
-                    "sqrt" -> sqrt(arg); "ln" -> ln(arg); "log" -> log10(arg); "abs" -> kotlin.math.abs(arg)
-                    "exp" -> kotlin.math.exp(arg); "floor" -> floor(arg); "ceil" -> ceil(arg)
+                    "sqrt" -> sqrt(arg); "cbrt" -> Math.cbrt(arg)
+                    "fourthroot" -> if(arg<0) throw ArithmeticException() else sqrt(sqrt(arg))
+                    "ln" -> ln(arg); "log" -> log10(arg); "log2" -> ln(arg)/ln(2.0)
+                    "abs" -> kotlin.math.abs(arg); "exp" -> kotlin.math.exp(arg); "tenpow" -> 10.0.pow(arg)
+                    "floor" -> floor(arg); "ceil" -> ceil(arg); "round" -> kotlin.math.round(arg)
+                    "square" -> arg*arg; "cube" -> arg*arg*arg
+                    "recip" -> if(arg==0.0) throw ArithmeticException() else 1.0/arg
+                    "fact" -> { if(arg<0 || arg>170 || arg%1.0!=0.0) throw ArithmeticException(); (2..arg.toInt()).fold(1.0){a,n->a*n} }
                     else -> throw IllegalArgumentException("Unknown function")
                 }
                 if(!result.isFinite()) throw ArithmeticException()
@@ -814,7 +838,7 @@ class MainActivity : Activity() {
     }
     private fun showCopyOptions(e:HistoryEntry) {
         AlertDialog.Builder(this).setTitle("Copy").setItems(arrayOf("Full","Expression only","Result only")) { _,which ->
-            copy(if(which==0) e.expression+" = "+e.result else if(which==1) e.expression+" = "+e.result else e.result)
+            copy(if(which==0) e.expression+" = "+e.result else if(which==1) e.expression else e.result)
         }.show().also { styleDialog(it) }
     }
     private fun editNote(e:HistoryEntry) {
