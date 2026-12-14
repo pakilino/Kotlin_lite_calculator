@@ -70,6 +70,18 @@ class CalculatorRegressionTest {
         assertEquals("1", exactCombination(100, 0).toString())
     }
 
+    @Test fun baseConversionAndArithmeticAreCorrect() {
+        assertEquals("A", convertBaseValue("1010", 2, 16).toString(16).uppercase())
+        assertEquals("20", baseArithmeticValue("1010", 2, "A", 16, "B+").toString())
+        assertEquals("11", baseArithmeticValue("110", 2, "10", 2, "B÷").toString(2))
+        assertEquals("100000", baseArithmeticValue("100", 2, "10", 2, "B×").toString(2))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun baseDivisionRejectsNonWholeResults() {
+        baseArithmeticValue("5", 10, "2", 10, "B÷")
+    }
+
     @Test fun numericalCalculusUsesTheExpressionParser() {
         assertEquals(4.0, numericalDerivative("x^2", 2.0), 1e-6)
         assertEquals(1.0 / 3.0, numericalIntegral("x^2", 0.0, 1.0), 1e-8)
