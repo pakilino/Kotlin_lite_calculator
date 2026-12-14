@@ -17,6 +17,19 @@ class CalculatorRegressionTest {
         assertEquals(22.0, calculate("2(5+6)"), 1e-12)
         assertEquals(1.0, calculate("2sin(30)"), 1e-12)
         assertEquals(2.0 * Math.PI, calculate("2pi"), 1e-12)
+        assertEquals(2.0 * Math.E, calculate("2e"), 1e-12)
+    }
+
+    @Test fun scientificFunctionsCanRemainInsideLargerExpressions() {
+        assertEquals(2.5, calculate("2+sin(30)"), 1e-12)
+        assertEquals(5.0, calculate("2+sqrt(9)"), 1e-12)
+        assertEquals(2.0 * Math.PI + 1.0, calculate("2*pi+1"), 1e-12)
+    }
+
+    @Test fun currentOperandCanBeReplacedWithoutLosingItsPrefix() {
+        assertEquals("2 + sin(30)", replaceTrailingNumericOperand("2 + 30", "30", "sin(30)"))
+        assertEquals("5 × sqrt(9)", replaceTrailingNumericOperand("5 × 9", "9", "sqrt(9)"))
+        assertEquals("2*sqrt(3)", replaceTrailingNumericOperand("2*π", Math.PI.toString(), "sqrt(3)"))
     }
 
     @Test fun percentagesAndFactorialExpressionsWork() {
