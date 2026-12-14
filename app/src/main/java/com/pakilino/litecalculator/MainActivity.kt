@@ -45,8 +45,60 @@ import kotlin.math.atan
 import kotlin.math.floor
 import kotlin.math.ceil
 
-private fun cleanTrigResult(value: Double): Double =
-    if (kotlin.math.abs(value) < 1e-12) 0.0 else value
+internal fun sinDegrees(degrees: Double): Double {
+    val angle = ((degrees % 360.0) + 360.0) % 360.0
+    return when (angle) { 0.0, 180.0 -> 0.0; 90.0 -> 1.0; 270.0 -> -1.0; else -> sin(Math.toRadians(degrees)) }
+}
+internal fun cosDegrees(degrees: Double): Double {
+    val angle = ((degrees % 360.0) + 360.0) % 360.0
+    return when (angle) { 90.0, 270.0 -> 0.0; 0.0 -> 1.0; 180.0 -> -1.0; else -> cos(Math.toRadians(degrees)) }
+}
+internal fun tanDegrees(degrees: Double): Double {
+    val angle = ((degrees % 360.0) + 360.0) % 360.0
+    if (angle == 90.0 || angle == 270.0) throw ArithmeticException()
+    return if (angle == 0.0 || angle == 180.0) 0.0 else tan(Math.toRadians(degrees))
+}
+internal fun wrapTrailingOperand(expression: String, function: String, fallbackValue: String): String {
+    val source = expression.trimEnd()
+    if (source.isEmpty()) return "$function($fallbackValue)"
+    var start = source.length
+    if (source.endsWith(")")) {
+        var depth = 0
+        var open = -1
+        for (i in source.lastIndex downTo 0) {
+            when (source[i]) {
+                ')' -> depth++
+                '(' -> { depth--; if (depth == 0) { open = i; break } }
+            }
+        }
+        if (open >= 0) {
+            start = open
+            var nameStart = open
+            while (nameStart > 0 && (source[nameStart - 1].isLetter() || source[nameStart - 1] == '_')) nameStart--
+            if (nameStart < open) start = nameStart
+        }
+    } else {
+        val token = Regex("[+−-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[!%])?$").find(source)
+        if (token != null) start = token.range.first
+        else {
+            val constant = listOf("π", "pi", "e").firstOrNull { source.endsWith(it) }
+            if (constant != null) start = source.length - constant.length
+        }
+    }
+    if (start >= source.length) return "$source$function($fallbackValue)"
+    return source.substring(0, start) + function + "(" + source.substring(start).trim() + ")"
+}
+internal fun replaceTrailingNumericOperand(expression: String, currentValue: String, replacement: String): String {
+    val token = Regex("[+−-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$").find(expression)?.value
+    val current = currentValue.replace("−", "-").replace(",", "")
+    if (token != null && token.replace("−", "-").toBigDecimalOrNull() != null &&
+        token.replace("−", "-").toBigDecimal() == current.toBigDecimalOrNull()) {
+        return expression.dropLast(token.length) + replacement
+    }
+    val constantSuffix = listOf("π", "pi", "e").firstOrNull { expression.endsWith(it) }
+    if (constantSuffix != null) return expression.dropLast(constantSuffix.length) + replacement
+    return if (expression.isBlank()) replacement else expression + replacement
+}
 
 private fun inverseHyperbolicSine(value: Double): Double {
     val magnitude = kotlin.math.abs(value)
@@ -114,10 +166,12 @@ internal fun exactCombination(n: Int, r: Int): BigInteger {
 
 internal fun numericalDerivative(function: String, x: Double): Double {
     require(x.isFinite() && function.isNotBlank())
-    val h = maxOf(1e-5, kotlin.math.abs(x) * 1e-5)
-    val left = MainActivity.ArithmeticParser(function, x - h).parse()
-    val right = MainActivity.ArithmeticParser(function, x + h).parse()
-    return ((right - left) / (2.0 * h)).also { require(it.isFinite()) }
+    val h = Math.cbrt(2.220446049250313e-16) * maxOf(1.0, kotlin.math.abs(x))
+    val fm2 = MainActivity.ArithmeticParser(function, x - 2.0 * h).parse()
+    val fm1 = MainActivity.ArithmeticParser(function, x - h).parse()
+    val fp1 = MainActivity.ArithmeticParser(function, x + h).parse()
+    val fp2 = MainActivity.ArithmeticParser(function, x + 2.0 * h).parse()
+    return ((fm2 - 8.0 * fm1 + 8.0 * fp1 - fp2) / (12.0 * h)).also { require(it.isFinite()) }
 }
 
 internal fun numericalIntegral(function: String, lower: Double, upper: Double, intervals: Int = 1000): Double {
@@ -185,7 +239,9 @@ class MainActivity : Activity() {
     private var boundaryLevel = 2
     private var buttonFontSize = 25
     private var displayFontSize = 40
+    private var decimalPrecision = 12
     private var copyPasteEnabled = true
+    private var pastedExpression = false
     private var scientificMode = false
     private var secondFunctions = false
     private var hyperbolicFunctions = false
@@ -215,6 +271,7 @@ class MainActivity : Activity() {
         boundaryLevel = prefs.getInt("boundaryLevel", 2).coerceIn(1, 3)
         buttonFontSize = prefs.getInt("buttonFontSize", 25).coerceIn(18, 36)
         displayFontSize = prefs.getInt("displayFontSize", 40).coerceIn(28, 52)
+        decimalPrecision = prefs.getInt("decimalPrecision", 12).coerceIn(6, 16)
         copyPasteEnabled = prefs.getBoolean("copyPasteEnabled", true)
         scientificMode = prefs.getBoolean("scientificMode", false)
     }
@@ -229,6 +286,7 @@ class MainActivity : Activity() {
             .putInt("boundaryLevel", boundaryLevel)
             .putInt("buttonFontSize", buttonFontSize)
             .putInt("displayFontSize", displayFontSize)
+            .putInt("decimalPrecision", decimalPrecision)
             .putBoolean("copyPasteEnabled", copyPasteEnabled)
             .putBoolean("scientificMode", scientificMode).apply()
     }
@@ -370,7 +428,8 @@ class MainActivity : Activity() {
                     val b=field.text.toString().toDouble()
                     val result=if(key=="mod") { require(b!=0.0); a%b } else a.pow(b)
                     require(result.isFinite())
-                    commitDialogResult("$left $key $b", format(result), result.toBigDecimal())
+                    val expressionOperator = if (key == "mod") "mod" else "^"
+                    commitDialogResult("$left $expressionOperator $b", format(result), result.toBigDecimal())
                 } catch (_:Exception) {
                     showCalculationError(if(key=="mod") "The second number must be valid and cannot be zero." else "Enter a valid exponent and make sure the result is finite.")
                 }
@@ -551,7 +610,8 @@ class MainActivity : Activity() {
                 stored = recalled.toDoubleOrNull() ?: 0.0
                 operation = null
                 startNewNumber = true
-                equalsConfirmed = false
+                equalsConfirmed = true
+                pastedExpression = false
                 afterInput()
                 return
             }
@@ -599,7 +659,7 @@ class MainActivity : Activity() {
                     else -> key
                 }
                 val constantOperand = expressionText.endsWith("π") || expressionText.endsWith("pi") || expressionText.endsWith("e")
-                val hasCurrentOperand = !startNewNumber || constantOperand
+                val hasCurrentOperand = !startNewNumber || constantOperand || equalsConfirmed
                 if (key in listOf("sin","cos","tan","sin⁻¹","cos⁻¹","tan⁻¹","asin","acos","atan","sinh","cosh","tanh","asinh","acosh","atanh")) {
                     if (hasCurrentOperand && current.toDoubleOrNull() != null) {
                         applyScientific(function)
@@ -644,6 +704,7 @@ class MainActivity : Activity() {
                     equalsConfirmed = false
                 } else if ((key == "+" || key == "−") && operation != null && startNewNumber) {
                     expressionText = expressionText.trimEnd().removeSuffix("−").removeSuffix("+") + key
+                    operation = key
                     current = if (key == "−") "-0" else "0"
                     startNewNumber = true
                     equalsConfirmed = false
@@ -749,7 +810,7 @@ class MainActivity : Activity() {
         if (n.isFinite()) n else null
     } catch (_: Exception) { null }
     private fun preview(): String? {
-        if (!autoCalculate) return null
+        if (error || !autoCalculate) return null
         val source=expressionText.trim().removeSuffix("=").trim()
         if(source.isNotEmpty()) try { return format(ArithmeticParser(source).parse()) } catch (_:Exception) {}
         if(operation==null || startNewNumber) return null
@@ -758,7 +819,7 @@ class MainActivity : Activity() {
     private fun confirmResult() {
         if (equalsConfirmed) return
         val trimmedExpression = expressionText.trimStart()
-        val requiresParser = expressionText.contains("(") || expressionText.contains(")") ||
+        val requiresParser = pastedExpression || expressionText.contains("(") || expressionText.contains(")") ||
             expressionText.contains("%") || expressionText.contains("^") || expressionText.contains("mod") ||
             (operation == null && (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") ||
                 trimmedExpression.startsWith("+") || expressionText.any { it.isLetter() }))
@@ -774,8 +835,9 @@ class MainActivity : Activity() {
                 operation = null
                 startNewNumber = true
                 expressionText = saved + " ="
-                if (!equalsConfirmed) addHistory(saved, current)
+                addHistory(saved, current)
                 equalsConfirmed = true
+                pastedExpression = false
                 return
             } catch (_: Exception) {
                 current = "Error"
@@ -785,7 +847,7 @@ class MainActivity : Activity() {
         }
         val op=operation
         if (op==null) {
-            if (expressionText.isNotBlank() && !equalsConfirmed) { addHistory(expressionText,current); expressionText += " ="; equalsConfirmed=true }
+            if (expressionText.isNotBlank() && !equalsConfirmed) { addHistory(expressionText,current); expressionText += " ="; equalsConfirmed=true; pastedExpression=false }
             return
         }
         val second=current.toDoubleOrNull() ?: return
@@ -799,6 +861,11 @@ class MainActivity : Activity() {
     }
     private fun applyScientific(key: String) {
         try {
+            if (equalsConfirmed) {
+                expressionText = current.replace(",", "")
+                operation = null
+                equalsConfirmed = false
+            }
             if (key == "x!") {
                 val raw = current.replace(",", "")
                 val number = raw.toBigDecimalOrNull() ?: throw ArithmeticException()
@@ -810,7 +877,7 @@ class MainActivity : Activity() {
                 current = result
                 lastAnswer = result
                 lastAnswerDecimal = BigDecimal(exact)
-                expressionText = replaceTrailingNumericOperand(expressionText, raw, "$raw!")
+                expressionText = wrapTrailingOperand(expressionText, "fact", raw)
                 startNewNumber = true
                 equalsConfirmed = false
                 return
@@ -820,13 +887,9 @@ class MainActivity : Activity() {
                 "√" -> if (value < 0.0) throw ArithmeticException() else sqrt(value)
                 "∛" -> Math.cbrt(value)
                 "⁴√" -> if (value < 0.0) throw ArithmeticException() else sqrt(sqrt(value))
-                "sin" -> sin(Math.toRadians(value))
-                "cos" -> cos(Math.toRadians(value))
-                "tan" -> {
-                    val radians = Math.toRadians(value)
-                    if (kotlin.math.abs(cos(radians)) < 1e-12) throw ArithmeticException()
-                    tan(radians)
-                }
+                "sin" -> sinDegrees(value)
+                "cos" -> cosDegrees(value)
+                "tan" -> tanDegrees(value)
                 "asin" -> Math.toDegrees(asin(value))
                 "acos" -> Math.toDegrees(acos(value))
                 "atan" -> Math.toDegrees(atan(value))
@@ -855,8 +918,7 @@ class MainActivity : Activity() {
                 "round" -> roundHalfAwayFromZero(value)
                 else -> value
             }
-            val cleanedResult = if (key in setOf("sin", "cos", "tan")) cleanTrigResult(result) else result
-            current = format(cleanedResult)
+            current = format(result)
             lastAnswer = current
             lastAnswerDecimal = current.toBigDecimalOrNull()
             val parserFunction = when (key) {
@@ -865,8 +927,7 @@ class MainActivity : Activity() {
                 "1/x" -> "recip"; "abs", "|x|" -> "abs"; "x!" -> "fact"; "log₂" -> "log2"
                 else -> key
             }
-            val replacement = parserFunction + "(" + format(value) + ")"
-            expressionText = replaceTrailingNumericOperand(expressionText, format(value), replacement)
+            expressionText = wrapTrailingOperand(expressionText, parserFunction, format(value))
             startNewNumber = true
             equalsConfirmed = false
         } catch (_: Exception) {
@@ -914,7 +975,11 @@ class MainActivity : Activity() {
         }
         private fun unary():Value {
             if(position<input.length && input[position]=='+') { position++; return unary() }
-            if(position<input.length && input[position]=='-') { position++; return Value(-unary().number) }
+            if(position<input.length && input[position]=='-') {
+                position++
+                val value = unary()
+                return Value(-value.number, value.percent)
+            }
             return power()
         }
         private fun power():Value {
@@ -944,7 +1009,7 @@ class MainActivity : Activity() {
                 if(position>=input.length || input[position]!=')') throw IllegalArgumentException("Missing )")
                 position++
                 val result=when(name) {
-                    "sin" -> cleanTrigResult(sin(Math.toRadians(arg))); "cos" -> cleanTrigResult(cos(Math.toRadians(arg))); "tan" -> { val radians=Math.toRadians(arg); if(kotlin.math.abs(cos(radians))<1e-12) throw ArithmeticException(); cleanTrigResult(tan(radians)) }
+                    "sin" -> sinDegrees(arg); "cos" -> cosDegrees(arg); "tan" -> tanDegrees(arg)
                     "asin" -> Math.toDegrees(asin(arg)); "acos" -> Math.toDegrees(acos(arg)); "atan" -> Math.toDegrees(atan(arg))
                     "sinh" -> kotlin.math.sinh(arg); "cosh" -> kotlin.math.cosh(arg); "tanh" -> kotlin.math.tanh(arg)
                     "asinh" -> inverseHyperbolicSine(arg); "acosh" -> inverseHyperbolicCosine(arg)
@@ -968,6 +1033,13 @@ class MainActivity : Activity() {
             val start=position
             while(position<input.length && (input[position].isDigit() || input[position]=='.')) position++
             if(start==position) throw IllegalArgumentException("Invalid number")
+            if (position < input.length && (input[position] == 'e' || input[position] == 'E')) {
+                var exponentEnd = position + 1
+                if (exponentEnd < input.length && (input[exponentEnd] == '+' || input[exponentEnd] == '-')) exponentEnd++
+                val digitsStart = exponentEnd
+                while (exponentEnd < input.length && input[exponentEnd].isDigit()) exponentEnd++
+                if (exponentEnd > digitsStart) position = exponentEnd
+            }
             return postfix(Value(input.substring(start,position).toDouble()))
         }
         private fun postfix(v0:Value):Value {
@@ -1038,7 +1110,7 @@ class MainActivity : Activity() {
         current=if (current.length<=1 || (current.length==2 && current.startsWith("-"))) "0" else current.dropLast(1)
         if (current.endsWith(".")) current=current.dropLast(1)
     }
-    private fun clear() { current="0"; stored=0.0; operation=null; startNewNumber=true; error=false; expressionText=""; equalsConfirmed=false }
+    private fun clear() { current="0"; stored=0.0; operation=null; startNewNumber=true; error=false; expressionText=""; equalsConfirmed=false; pastedExpression=false }
 
     private fun refresh() {
         expression.text=formatExpression(expressionText)
@@ -1099,7 +1171,16 @@ class MainActivity : Activity() {
         try {
             val a=JSONArray()
             history.forEach { e -> a.put(JSONObject().apply { put("expression",e.expression); put("result",e.result); put("time",e.time); put("label",e.label) }) }
-            historyFile.writeText(a.toString())
+            val temporary = File(filesDir, historyFile.name + ".tmp")
+            val backup = File(filesDir, historyFile.name + ".bak")
+            temporary.writeText(a.toString())
+            if (historyFile.exists()) historyFile.copyTo(backup, overwrite = true)
+            if (historyFile.exists() && !historyFile.delete()) throw IllegalStateException("Could not replace history file")
+            if (!temporary.renameTo(historyFile)) {
+                if (backup.exists()) backup.renameTo(historyFile)
+                throw IllegalStateException("Could not commit history file")
+            }
+            backup.delete()
         } catch (_:Exception) {}
     }
 
@@ -1123,12 +1204,25 @@ class MainActivity : Activity() {
         val d=AlertDialog.Builder(this).setTitle("Calculation History ("+history.size+"/5000)").setView(list).setNegativeButton("CLOSE",null).create()
         d.show(); styleDialog(d)
     }
+    private fun restoreHistoryAnswer(expression: String, result: String) {
+        expressionText = expression
+        current = result
+        lastAnswer = result
+        lastAnswerDecimal = result.replace(",", "").toBigDecimalOrNull()
+        stored = lastAnswerDecimal?.toDouble()?.takeIf { it.isFinite() } ?: 0.0
+        operation = null
+        startNewNumber = true
+        equalsConfirmed = true
+        pastedExpression = false
+        refresh()
+    }
+
     private fun showHistoryActions(e:HistoryEntry) {
         AlertDialog.Builder(this).setTitle("History options")
             .setItems(arrayOf("Take expression","Take result","Copy","Share","Note","Delete")) { _,which ->
                 when(which) {
-                    0 -> { expressionText=e.expression+" ="; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
-                    1 -> { expressionText=e.result; current=e.result; stored=e.result.toDoubleOrNull() ?: 0.0; operation=null; startNewNumber=true; equalsConfirmed=true; refresh() }
+                    0 -> restoreHistoryAnswer(e.expression + " =", e.result)
+                    1 -> restoreHistoryAnswer(e.result, e.result)
                     2 -> showCopyOptions(e)
                     3 -> { val i=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,e.expression+" = "+e.result) }; startActivity(Intent.createChooser(i,"Share calculation")) }
                     4 -> editNote(e)
@@ -1153,8 +1247,25 @@ class MainActivity : Activity() {
             if(which==0) copy(view.text.toString()) else {
                 val cb=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val value=cb.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: return@setItems
-                if(isExpression) { expressionText=value; value.trim().replace(",","").toDoubleOrNull()?.let { current=format(it); operation=null; startNewNumber=true; equalsConfirmed=true } }
-                else current=value.trim().replace(",","").toDoubleOrNull()?.let { format(it) } ?: value
+                val numericValue = value.trim().replace(",", "").toDoubleOrNull()
+                if (isExpression) {
+                    expressionText = value.trim()
+                    pastedExpression = true
+                    operation = null
+                    startNewNumber = true
+                    equalsConfirmed = false
+                    current = try { format(ArithmeticParser(expressionText).parse()) } catch (_: Exception) { "0" }
+                } else if (numericValue != null && numericValue.isFinite()) {
+                    current = format(numericValue)
+                    expressionText = current
+                    stored = numericValue
+                    lastAnswer = current
+                    lastAnswerDecimal = current.toBigDecimalOrNull()
+                    operation = null
+                    startNewNumber = true
+                    equalsConfirmed = true
+                    pastedExpression = false
+                } else showCalculationError("The clipboard does not contain a valid number.")
                 refresh()
             }
         }.show().also { styleDialog(it) }
@@ -1170,7 +1281,9 @@ class MainActivity : Activity() {
         settingSwitch(body,"Automatic calculation",autoCalculate) { autoCalculate=it; saveSettings(); refresh() }
         settingSwitch(body,"Thousands separators",thousandsSeparators) { thousandsSeparators=it; saveSettings(); refresh() }
         settingSwitch(body,"Long-press zero shortcuts",longPressZeros) { longPressZeros=it; saveSettings() }
-        settingValue(body,"Decimal precision","Automatic (up to 12 significant digits)") {}
+        settingValue(body,"Decimal precision","$decimalPrecision significant digits") {
+            picker("Decimal precision", decimalPrecision, 6, 16) { decimalPrecision=it; saveSettings(); refresh() }
+        }
         heading(body,"DISPLAY")
         settingSwitch(body,"Copy and paste",copyPasteEnabled) { copyPasteEnabled=it; saveSettings(); buildCalculator() }
         settingValue(body,"Boundary visibility",boundaryLevel.toString()+" / 3") { picker("Boundary visibility",boundaryLevel,1,3) { boundaryLevel=it; saveSettings(); buildCalculator() } }
@@ -1217,7 +1330,7 @@ class MainActivity : Activity() {
 
     private fun format(n:Double):String {
         if(!n.isFinite()) throw ArithmeticException()
-        return BigDecimal(n.toString()).round(MathContext(12)).stripTrailingZeros().toPlainString()
+        return BigDecimal(n.toString()).round(MathContext(decimalPrecision)).stripTrailingZeros().toPlainString()
     }
     private fun outlinedBlackBackground():GradientDrawable=GradientDrawable().apply {
         setColor(Color.BLACK)
