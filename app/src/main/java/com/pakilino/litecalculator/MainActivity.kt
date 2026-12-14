@@ -88,7 +88,7 @@ internal fun removeLastExpressionToken(expression: String): String {
     if (source.last() in charArrayOf('+', '−', '-', '×', '*', '÷', '/')) {
         return source.dropLast(1).trimEnd()
     }
-    return source.dropLast(1)
+    return source.dropLast(1).trimEnd()
 }
 
 internal fun exactFactorial(n: Int): BigInteger {
