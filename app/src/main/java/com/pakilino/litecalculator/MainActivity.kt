@@ -48,6 +48,13 @@ import kotlin.math.ceil
 private fun cleanTrigResult(value: Double): Double =
     if (kotlin.math.abs(value) < 1e-12) 0.0 else value
 
+internal fun exactFactorial(n: Int): BigInteger {
+    require(n in 0..10000)
+    var result = BigInteger.ONE
+    for (value in 2..n) result = result.multiply(BigInteger.valueOf(value.toLong()))
+    return result
+}
+
 class MainActivity : Activity() {
     private lateinit var display: TextView
     private lateinit var expression: TextView
@@ -634,9 +641,7 @@ class MainActivity : Activity() {
                 require(number.stripTrailingZeros().scale() <= 0)
                 val n = number.toBigIntegerExact()
                 require(n >= BigInteger.ZERO && n <= BigInteger.valueOf(10000))
-                var exact = BigInteger.ONE
-                var i = BigInteger.valueOf(2L)
-                while (i <= n) { exact = exact.multiply(i); i = i.add(BigInteger.ONE) }
+                val exact = exactFactorial(n.toInt())
                 val result = exact.toString()
                 current = result
                 lastAnswer = result
@@ -705,7 +710,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private class ArithmeticParser(source: String, private val xValue: Double = 0.0) {
+    internal class ArithmeticParser(source: String, private val xValue: Double = 0.0) {
         private val input=source.replace(",","").replace(" ","").replace("=","").replace("−","-").replace("×","*").replace("÷","/").replace("π","pi")
         private var position=0
         private data class Value(val number:Double,val percent:Boolean=false)
