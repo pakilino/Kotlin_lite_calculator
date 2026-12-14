@@ -101,10 +101,24 @@ class CalculatorRegressionTest {
         assertEquals(-1.0 / 3.0, numericalIntegral("x^2", 1.0, 0.0), 1e-8)
     }
 
-    @Test fun exactFactorialUsesBigInteger() {
+    @Test fun exactFactorialUsesBigIntegerAndMatchesExpressionLimit() {
         assertEquals("1", exactFactorial(0).toString())
         assertEquals("120", exactFactorial(5).toString())
         assertEquals(158, exactFactorial(100).toString().length)
+        assertEquals(exactFactorial(20).toDouble(), calculate("20!"), 1e-12)
+        assertEquals(exactFactorial(20).toDouble(), calculate("fact(20)"), 1e-12)
+        assertEquals(exactFactorial(170).toDouble(), calculate("170!"), 1e292)
+    }
+
+    @Test fun roundingUsesHalfAwayFromZero() {
+        assertEquals(3.0, calculate("round(2.5)"), 0.0)
+        assertEquals(-3.0, calculate("round(-2.5)"), 0.0)
+        assertEquals(3.0, roundHalfAwayFromZero(2.5), 0.0)
+        assertEquals(-3.0, roundHalfAwayFromZero(-2.5), 0.0)
+    }
+
+    @Test fun factorialReplacementPreservesEarlierExpression() {
+        assertEquals("2 + 5!", replaceTrailingNumericOperand("2 + 5", "5", "5!"))
     }
 
     @Test(expected = ArithmeticException::class)
