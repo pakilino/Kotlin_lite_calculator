@@ -497,12 +497,15 @@ class MainActivity : Activity() {
                     startNewNumber = true
                     equalsConfirmed = false
                 } else if ((key == "+" || key == "−") && operation != null && startNewNumber) {
-                    expressionText = expressionText.trimEnd() + key
+                    expressionText = expressionText.trimEnd().removeSuffix("−").removeSuffix("+") + key
                     current = if (key == "−") "-0" else "0"
                     startNewNumber = true
                     equalsConfirmed = false
                 } else {
-                    if (equalsConfirmed) equalsConfirmed = false
+                    if (equalsConfirmed) {
+                        expressionText = current
+                        equalsConfirmed = false
+                    }
                     val op = when (key) { "x^y","xⁿ" -> "^"; "mod" -> "mod"; else -> key }
                     chooseOperation(op)
                     if (expressionText.isNotEmpty() && operation == op) expressionText = expressionText.trimEnd() + " " + key + " "
@@ -582,6 +585,7 @@ class MainActivity : Activity() {
         return current.toDoubleOrNull()?.let { evaluate(stored,it,operation!!)?.let { n -> format(n) } }
     }
     private fun confirmResult() {
+        if (equalsConfirmed) return
         val trimmedExpression = expressionText.trimStart()
         if (trimmedExpression.startsWith("-") || trimmedExpression.startsWith("−") || trimmedExpression.startsWith("+") ||
             expressionText.contains("(") || expressionText.contains(")") || expressionText.contains("%") ||
